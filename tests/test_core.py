@@ -61,3 +61,22 @@ def test_transfer_service_shared_files(tmp_path):
     assert svc.resolve_shared("../secret.txt") is None
     assert svc.resolve_shared("inconnu.txt") is None
     assert not svc.running
+
+
+def test_chat_history_persistence(tmp_path):
+    from novadesk.core.settings import Settings
+    from novadesk.modules.ai_assistant.assistant import AssistantEngine
+    from novadesk.core.settings import DEFAULTS
+
+    s = Settings(tmp_path / "settings.json")
+    db = Database(tmp_path / "test.db")
+    engine = AssistantEngine(s, None, {}, db=db)
+    engine._remember("bonjour", "salut !")
+    engine._remember("ca va ?", "tres bien")
+    engine2 = AssistantEngine(s, None, {}, db=db)
+    assert engine2.history[0] == {"role": "user", "content": "bonjour"}
+    assert engine2.history[-1]["content"] == "tres bien"
+    engine2.clear_history()
+    assert engine2.history == []
+    engine3 = AssistantEngine(s, None, {}, db=db)
+    assert engine3.history == []

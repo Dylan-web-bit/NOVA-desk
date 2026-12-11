@@ -25,3 +25,12 @@ def ensure_dirs() -> dict:
     for p in dirs.values():
         p.mkdir(parents=True, exist_ok=True)
     return dirs
+
+
+def asset_path(name: str) -> Path:
+    """Ressource embarquee du projet (icone, images)."""
+    base = Path(__file__).resolve().parent.parent.parent / "assets"
+    if not base.exists():
+        import sys
+        base = Path(getattr(sys, "_MEIPASS", base)) / "assets"
+    return base / name

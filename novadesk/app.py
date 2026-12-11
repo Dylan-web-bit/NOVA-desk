@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication
 from novadesk import APP_NAME, __version__
 from novadesk.core.errors import install_excepthook
 from novadesk.core.logging_setup import get_child
-from novadesk.core.paths import ensure_dirs
+from novadesk.core.paths import ensure_dirs, asset_path
 from novadesk.core.settings import Settings
 from novadesk.database.db import Database
 from novadesk.modules.ai_assistant.assistant import AssistantEngine
@@ -73,12 +73,18 @@ class NovaDeskApp:
             "create_note": notes_repo.create,
             "set_volume": media.send_key_direction,
         }
-        self.engine = AssistantEngine(self.settings, self.gate, tools_impl)
+        self.engine = AssistantEngine(
+            self.settings, self.gate, tools_impl, db=self.db
+        )
         self.pages["ai"] = AIPage(self.engine, self.gate)
 
-        self.panel = MainPanel(self.pages, self.settings)
-        self.tray = TrayService(self.panel)
-        self._notify = self.tray.notify or self._notify
+        self.panel = MainPanel(
+            self.pages,
+            self.settings,
+            settings_requested=self.open_settings,
+        )
+        self.tray = TrayService(self.panel, settings_action=self.open_settings)
+        self._notify = self.tray.notify
 
         self.panel.restore_position()
         if not self.settings.get("general.start_compact", True):
@@ -91,6 +97,13 @@ class NovaDeskApp:
             "toggle_panel", self.settings.get("hotkeys.toggle_panel", "Ctrl+Alt+N")
         )
         install_excepthook(notify=self._notify)
+
+        icon_file = asset_path("novadesk.png")
+        if icon_file.exists():
+            from PySide6.QtGui import QIcon
+            app_icon = QIcon(str(icon_file))
+            self.qapp.setWindowIcon(app_icon)
+            self.tray.setIcon(app_icon)
 
     def _on_hotkey(self, name):
         if name == "toggle_panel":

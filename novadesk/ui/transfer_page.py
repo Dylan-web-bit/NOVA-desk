@@ -126,8 +126,10 @@ class TransferPage(QWidget):
             "Scannez le QR code ou ouvrez l'adresse dans le navigateur du telephone."
         )
         img = qrcode.make(url)
-        img.save(str(self.service.received_dir.parent / "qr_temp.png"))
-        pix = QPixmap(str(self.service.received_dir.parent / "qr_temp.png"))
+        qr_file = self.service.received_dir.parent.parent / "temp" / "qr_session.png"
+        qr_file.parent.mkdir(parents=True, exist_ok=True)
+        img.save(str(qr_file))
+        pix = QPixmap(str(qr_file))
         self.qr.setPixmap(
             pix.scaled(160, 160)
         )

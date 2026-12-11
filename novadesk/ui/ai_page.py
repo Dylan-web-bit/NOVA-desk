@@ -58,10 +58,18 @@ class AIPage(QWidget):
         self.engine.busy_changed.connect(self._on_busy)
         self.gate.requested.connect(self._on_confirm_request)
 
-        self._append(
-            "Bonjour ! Je suis l'assistant de NOVA DESK. Configurez votre cle API "
-            "dans les Parametres, puis posez-moi vos questions.", "muted"
-        )
+        if self.engine.history:
+            self._append("Conversation precedente restauree :", "muted")
+            for message in self.engine.history[-10:]:
+                if message["role"] == "user":
+                    self._append(f"Vous : {message['content']}", "user")
+                elif message.get("content"):
+                    self._append(f"Assistant : {message['content']}")
+        else:
+            self._append(
+                "Bonjour ! Je suis l'assistant de NOVA DESK. Configurez votre cle API "
+                "dans les Parametres, puis posez-moi vos questions.", "muted"
+            )
 
     def _append(self, text, kind="normal"):
         colors = {

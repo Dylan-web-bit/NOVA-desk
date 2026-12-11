@@ -165,4 +165,3 @@ class NotesPage(QWidget):
             self.refresh_list()
             if row < self.list.count():
                 self.list.setCurrentRow(row)
-                self.current_id = self.repo.get(self.current_id)["id"] or self.current_id

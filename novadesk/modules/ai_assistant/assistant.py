@@ -74,12 +74,31 @@ class AssistantEngine(QObject):
     error = Signal(str)
     busy_changed = Signal(bool)
 
-    def __init__(self, settings, gate, tools_impl, parent=None):
+    def __init__(self, settings, gate, tools_impl, db=None, parent=None):
         super().__init__(parent)
         self.settings = settings
         self.gate = gate
         self.tools_impl = tools_impl  # dict nom -> callable
+        self.db = db
         self.history = []
+        self.load_history()
+
+    def load_history(self):
+        """Recharge la conversation precedente depuis SQLite."""
+        if self.db is None:
+            return
+        try:
+            max_history = self.settings.get("ai.max_history", 20)
+            rows = self.db.query(
+                "SELECT role, content FROM chat_messages ORDER BY id DESC LIMIT ?",
+                (max_history * 2,),
+            )
+            self.history = [
+                {"role": r["role"], "content": r["content"]}
+                for r in reversed(rows)
+            ]
+        except Exception:
+            log.warning("Historique IA illisible, demarrage a neuf.")
 
     def send(self, user_text: str):
         from threading import Thread
@@ -152,6 +171,23 @@ class AssistantEngine(QObject):
         self.history.append({"role": "assistant", "content": answer})
         max_history = self.settings.get("ai.max_history", 20) * 2
         self.history = self.history[-max_history:]
+        if self.db is not None:
+            try:
+                self.db.execute(
+                    "INSERT INTO chat_messages (role, content) VALUES (?, ?)",
+                    ("user", user_text),
+                )
+                self.db.execute(
+                    "INSERT INTO chat_messages (role, content) VALUES (?, ?)",
+                    ("assistant", answer),
+                )
+            except Exception:
+                log.warning("Sauvegarde de la conversation impossible.")
 
     def clear_history(self):
         self.history = []
+        if self.db is not None:
+            try:
+                self.db.execute("DELETE FROM chat_messages")
+            except Exception:
+                pass

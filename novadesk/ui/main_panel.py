@@ -22,7 +22,7 @@ class MainPanel(QWidget):
     EXPANDED_SIZE = (780, 620)
     COMPACT_SIZE = (52, 300)
 
-    def __init__(self, pages: dict, settings, parent=None):
+    def __init__(self, pages: dict, settings, parent=None, settings_requested=None):
         super().__init__(
             parent,
             Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool,
@@ -31,6 +31,7 @@ class MainPanel(QWidget):
         self.pages = pages
         self.compact = True
         self._drag_pos = None
+        self.settings_requested = settings_requested
 
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.root = QFrame(self)
@@ -74,6 +75,10 @@ class MainPanel(QWidget):
             side_lay.addWidget(btn)
             self._nav_buttons[key] = btn
         side_lay.addStretch(1)
+        params_btn = QPushButton("Parametres")
+        params_btn.setObjectName("Ghost")
+        params_btn.clicked.connect(self._open_settings)
+        side_lay.addWidget(params_btn)
         self.shrink_btn = QPushButton("Reduire")
         self.shrink_btn.setObjectName("Ghost")
         self.shrink_btn.clicked.connect(self.collapse)
@@ -111,6 +116,10 @@ class MainPanel(QWidget):
         self.setFixedSize(*self.COMPACT_SIZE)
 
         self.installEventFilter(self)
+
+    def _open_settings(self):
+        if self.settings_requested is not None:
+            self.settings_requested()
 
     def _mini_button(self, letter, page_key):
         btn = QPushButton(letter)

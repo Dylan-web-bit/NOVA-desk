@@ -8,16 +8,22 @@ log = get_child("tray")
 
 
 class TrayService(QSystemTrayIcon):
-    def __init__(self, panel, icon_path=None, parent=None):
+    def __init__(self, panel, icon_path=None, settings_action=None, parent=None):
         icon = QIcon(str(icon_path)) if icon_path else QIcon()
         super().__init__(icon, parent)
         self.panel = panel
         menu = QMenu()
         act_toggle = QAction("Afficher / masquer", menu)
         act_toggle.triggered.connect(panel.toggle)
+        act_settings = QAction("Parametres...", menu)
+        if settings_action is not None:
+            act_settings.triggered.connect(settings_action)
+        else:
+            act_settings.setEnabled(False)
         act_quit = QAction("Quitter NOVA DESK", menu)
         act_quit.triggered.connect(self._quit)
         menu.addAction(act_toggle)
+        menu.addAction(act_settings)
         menu.addSeparator()
         menu.addAction(act_quit)
         self.setContextMenu(menu)
