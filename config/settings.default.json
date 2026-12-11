@@ -1,0 +1,19 @@
+{
+  "general": {
+    "theme": "dark",
+    "accent_color": "#7c6cff",
+    "start_with_windows": false,
+    "start_compact": true,
+    "language": "fr"
+  },
+  "hotkeys": { "toggle_panel": "Ctrl+Alt+N" },
+  "stats": { "refresh_seconds": 2, "show_temperatures": true },
+  "ai": {
+    "provider": "openai_compatible",
+    "base_url": "https://api.mistral.ai/v1",
+    "model": "mistral-small-latest",
+    "max_history": 20
+  },
+  "transfer": { "max_file_mb": 500, "session_minutes": 15, "auto_open_received": false },
+  "timer": { "notify_when_done": true }
+}
