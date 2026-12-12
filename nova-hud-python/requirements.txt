@@ -1,0 +1,8 @@
+# NOVA HUD (Python/PySide6)
+PySide6>=6.6
+psutil>=5.9
+sounddevice>=0.4.6
+numpy>=1.26
+SpeechRecognition>=3.10
+requests>=2.31
+winsdk>=1.0.0b10 ; sys_platform == "win32"
