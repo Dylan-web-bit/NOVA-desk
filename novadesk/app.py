@@ -83,6 +83,8 @@ class NovaDeskApp:
             self.settings,
             settings_requested=self.open_settings,
         )
+        self.panel.hover_expand = self.settings.get("ui.hover_expand", True)
+        self.panel.collapse_on_leave = self.settings.get("ui.collapse_on_leave", True)
         self.tray = TrayService(self.panel, settings_action=self.open_settings)
         self._notify = self.tray.notify
 
@@ -139,9 +141,14 @@ class NovaDeskApp:
             self.settings,
             on_theme_changed=self.on_theme_changed,
             on_hotkey_changed=self.on_hotkey_changed,
+            on_ui_changed=self.on_ui_changed,
             parent=self.panel,
         )
         dialog.exec()
+
+    def on_ui_changed(self):
+        self.panel.hover_expand = self.settings.get("ui.hover_expand", True)
+        self.panel.collapse_on_leave = self.settings.get("ui.collapse_on_leave", True)
 
     def run(self):
         log.info("NOVA DESK %s demarre.", __version__)

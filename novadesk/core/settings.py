@@ -26,6 +26,7 @@ DEFAULTS = {
     },
     "transfer": {"max_file_mb": 500, "session_minutes": 15, "auto_open_received": False},
     "timer": {"notify_when_done": True},
+    "ui": {"hover_expand": True, "collapse_on_leave": True},
 }
 
 _lock = threading.Lock()

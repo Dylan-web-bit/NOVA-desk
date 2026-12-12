@@ -10,7 +10,7 @@ from novadesk.services import autostart
 
 class SettingsDialog(QDialog):
     def __init__(self, settings, on_theme_changed=None, on_hotkey_changed=None,
-                 parent=None):
+                 on_ui_changed=None, parent=None):
         super().__init__(parent)
         self.settings = settings
         self.on_theme_changed = on_theme_changed
@@ -34,9 +34,17 @@ class SettingsDialog(QDialog):
         self.autostart_box.setChecked(settings.get("general.start_with_windows", False))
         form.addRow("", self.autostart_box)
 
-        self.compact_box = QCheckBox("Demarrer en mode compact")
+        self.compact_box = QCheckBox("Demarrer en mode compact (encoche)")
         self.compact_box.setChecked(settings.get("general.start_compact", True))
         form.addRow("", self.compact_box)
+
+        self.hover_box = QCheckBox("S'ouvre au survol de la souris (style Vayli)")
+        self.hover_box.setChecked(settings.get("ui.hover_expand", True))
+        form.addRow("", self.hover_box)
+
+        self.leave_box = QCheckBox("Se replie quand la souris s'eloigne")
+        self.leave_box.setChecked(settings.get("ui.collapse_on_leave", True))
+        form.addRow("", self.leave_box)
 
         self.hotkey_edit = QLineEdit(settings.get("hotkeys.toggle_panel", "Ctrl+Alt+N"))
         self.hotkey_edit.setPlaceholderText("ex : Ctrl+Alt+N")
@@ -100,6 +108,8 @@ class SettingsDialog(QDialog):
         s.set("general.theme", self.theme_combo.currentText())
         s.set("general.accent_color", self.accent_edit.text().strip() or "#7c6cff")
         s.set("general.start_compact", self.compact_box.isChecked())
+        s.set("ui.hover_expand", self.hover_box.isChecked())
+        s.set("ui.collapse_on_leave", self.leave_box.isChecked())
         s.set("hotkeys.toggle_panel", self.hotkey_edit.text().strip() or "Ctrl+Alt+N")
         s.set("stats.refresh_seconds", self.stats_spin.value())
         s.set("ai.base_url", self.base_url.text().strip())
@@ -125,4 +135,6 @@ class SettingsDialog(QDialog):
             self.on_theme_changed()
         if self.on_hotkey_changed:
             self.on_hotkey_changed(self.hotkey_edit.text().strip())
+        if self.on_ui_changed:
+            self.on_ui_changed()
         self.accept()
