@@ -1,10 +1,12 @@
 # ============================================================
 # NOVA HUD - hud_window.py
-# Fenetre principale, maquette "Desktop Island" :
-# - Encoche fermee : 82x28 collee au bord haut, fond #0A0A0C,
-#   bordure rgba(56,189,248,0.28) (survol #38BDF8 + glow),
-#   coins inferieurs 14px seulement (haut carres)
-# - Tiroir ouvert : 620x292 COLLE au bord haut (pas de gap),
+# Fenetre principale, maquette "Desktop Island" (v4) :
+# - Encoche fermee = POINT MINIMAL 24x12 collee au bord haut :
+#   fond #05070C, bordure rgba(56,189,248,0.55), coins
+#   inferieurs 999px (pilule), point bleu #38BDF8 8px avec
+#   double lueur (0 0 8px + 0 0 14px). Au survol : halo plus
+#   fort (0.7) + bord #38BDF8 (maquette : 28x14).
+# - Tiroir ouvert : 560x288 COLLE au bord haut (pas de gap),
 #   coins inferieurs 18px, bordure rgba(255,255,255,0.14),
 #   ombre douce sous le panneau
 # - Ouverture DYNAMIQUE au survol de la souris (et au clic,
@@ -18,27 +20,27 @@ import json
 import os
 
 from PySide6.QtCore import (QEasingCurve, QEvent, QPropertyAnimation, QRect,
-                            QRectF, Qt, QTimer)
-from PySide6.QtGui import (QColor, QLinearGradient, QPainter, QPainterPath,
-                           QPen, QRadialGradient)
+                            QPointF, QRectF, Qt, QTimer)
+from PySide6.QtGui import (QBrush, QColor, QLinearGradient, QPainter,
+                           QPainterPath, QPen, QRadialGradient)
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
                                QDialogButtonBox, QFormLayout, QLineEdit,
-                               QMenu, QVBoxLayout, QWidget)
+                               QMenu, QWidget)
 
 from nova.budget_manager import BudgetManager
 from nova.drawer import Drawer
-from nova.eyes_widget import EyesWidget
 from nova.theme import BG, QSS
 from nova.voice import MicLevelWorker
 from nova.win_tools import GlobalHotkey, MediaWorker, StatsWorker, WeatherWorker
 
-COMPACT = (82, 28)        # encoche fermee (maquette : width 82, height 28)
-PANEL_SIZE = (620, 292)   # tiroir ouvert colle au bord haut
-EXPANDED = (620, 300)     # fenetre = tiroir + 8px d'ombre en bas
-RADIUS = 14               # coins inferieurs de l'encoche
+COMPACT = (24, 12)        # point minimal ferme (maquette : 24x12)
+PANEL_SIZE = (560, 288)   # tiroir ouvert colle au bord haut
+EXPANDED = (560, 296)     # fenetre = tiroir + 8px d'ombre en bas
+RADIUS = 999              # coins inferieurs pilule du point minimal
 PANEL_RADIUS = 18         # coins inferieurs du tiroir
-NOTCH_EDGE = QColor(56, 189, 248, 71)      # rgba(56,189,248,0.28)
+NOTCH_EDGE = QColor(56, 189, 248, 140)     # rgba(56,189,248,0.55)
 NOTCH_EDGE_HOVER = QColor("#38BDF8")
+NOTCH_BG = QColor("#05070C")
 PANEL_EDGE = QColor(255, 255, 255, 36)     # rgba(255,255,255,0.14)
 
 
@@ -107,6 +109,19 @@ class SettingsDialog(QDialog):
 # ------------------------------------------------------------
 # FENETRE PRINCIPALE
 # ------------------------------------------------------------
+def _bottom_only_radius(path, rect, r):
+    """Reconstruit le chemin avec coins inferieurs seulement (haut carres)."""
+    out = QPainterPath()
+    out.moveTo(rect.left(), rect.top())
+    out.lineTo(rect.right(), rect.top())
+    out.lineTo(rect.right(), rect.bottom() - r)
+    out.quadTo(rect.right(), rect.bottom(), rect.right() - r, rect.bottom())
+    out.lineTo(rect.left() + r, rect.bottom())
+    out.quadTo(rect.left(), rect.bottom(), rect.left(), rect.bottom() - r)
+    out.closeSubpath()
+    return out
+
+
 class HudWindow(QWidget):
     def __init__(self):
         super().__init__()
@@ -135,10 +150,6 @@ class HudWindow(QWidget):
         self.pill.setFixedSize(*COMPACT)
         self.pill.setCursor(Qt.PointingHandCursor)
         self.pill.setToolTip("NOVA - survol, clic ou Ctrl+Espace")
-        pill_lay = QVBoxLayout(self.pill)
-        pill_lay.setContentsMargins(0, 1, 0, 0)
-        self.pill_eyes = EyesWidget(40, 13)
-        pill_lay.addWidget(self.pill_eyes, 0, Qt.AlignCenter)
         self.pill.setContextMenuPolicy(Qt.CustomContextMenu)
         self.pill.customContextMenuRequested.connect(self._pill_menu)
         self.pill.installEventFilter(self)
@@ -207,28 +218,35 @@ class HudWindow(QWidget):
             p.setPen(QPen(PANEL_EDGE, 1))
             p.drawPath(path)
         else:
-            # halo bleu discret autour de l'encoche
+            # point minimal : halo bleu (0 0 10px 0.45, survol 0 0 14px 0.7)
             hover = self.pill.underMouse()
-            grad = QRadialGradient(rect.center().x(), rect.center().y(),
-                                   rect.width())
-            grad.setColorAt(0.0, QColor(56, 189, 248, 100 if hover else 70))
-            grad.setColorAt(0.55, QColor(56, 189, 248, 26 if hover else 18))
+            cx, cy = rect.center().x(), rect.center().y()
+            grad = QRadialGradient(cx, cy, rect.width() * 1.4)
+            grad.setColorAt(0.0, QColor(56, 189, 248, 180 if hover else 115))
+            grad.setColorAt(0.45, QColor(56, 189, 248, 40 if hover else 24))
             grad.setColorAt(1.0, QColor(0, 0, 0, 0))
             p.fillRect(rect, grad)
-            # encoche noire : coins inferieurs arrondis seulement
+            # pilule noire 24x12 (survol 28x14) : coins inferieurs 999px
+            grow = 2 if hover else 0
+            f = QRectF(-grow / 2.0, 0.0,
+                       rect.width() + grow, rect.height() - 0.5 + grow / 2.0)
             path = QPainterPath()
-            r = RADIUS
-            f = QRectF(3.5, 0.0, rect.width() - 7, rect.height() - 1.5)
-            path.moveTo(f.left(), f.top())
-            path.lineTo(f.right(), f.top())
-            path.lineTo(f.right(), f.bottom() - r)
-            path.quadTo(f.right(), f.bottom(), f.right() - r, f.bottom())
-            path.lineTo(f.left() + r, f.bottom())
-            path.quadTo(f.left(), f.bottom(), f.left(), f.bottom() - r)
-            path.closeSubpath()
-            p.fillPath(path, QColor(BG))
+            path.addRoundedRect(f, f.height() / 2.0, f.height() / 2.0)
+            path = _bottom_only_radius(path, f, f.height() / 2.0)
+            p.fillPath(path, NOTCH_BG)
             p.setPen(QPen(NOTCH_EDGE_HOVER if hover else NOTCH_EDGE, 1))
             p.drawPath(path)
+            # point bleu #38BDF8 8px, double lueur
+            dot_r = 4.0 + (0.5 if hover else 0.0)
+            glow = QRadialGradient(cx, cy, dot_r * 2.4)
+            glow.setColorAt(0.0, QColor(56, 189, 248, 210))
+            glow.setColorAt(0.5, QColor(56, 189, 248, 90))
+            glow.setColorAt(1.0, QColor(0, 0, 0, 0))
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(glow))
+            p.drawEllipse(QPointF(cx, cy), dot_r * 2.4, dot_r * 2.4)
+            p.setBrush(QColor("#38BDF8"))
+            p.drawEllipse(QPointF(cx, cy), dot_r, dot_r)
         p.end()
 
     # ---------------- positionnement ----------------
@@ -292,7 +310,6 @@ class HudWindow(QWidget):
             self._mic = mic
         else:
             self._mic.wake()
-        self.pill_eyes.resume()
         self.drawer.voice_tab.wave.resume()
         self._maybe_fetch_weather()
 
@@ -305,7 +322,6 @@ class HudWindow(QWidget):
             self._mic.stop()
             self._retired.append(self._mic)
             self._mic = None
-        self.pill_eyes.pause()
         self.drawer.voice_tab.wave.pause()
 
     def _retire_stats(self):
@@ -326,11 +342,9 @@ class HudWindow(QWidget):
         self.drawer.set_battery(data)
 
     def _on_level(self, level):
-        self.pill_eyes.set_level(level)
         self.drawer.voice_tab.set_level(level)
 
     def _set_listening(self, on):
-        self.pill_eyes.set_active(on)
         self.drawer.voice_tab.set_active(on)
 
     # ---------------- meteo ----------------

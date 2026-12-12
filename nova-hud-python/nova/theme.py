@@ -1,9 +1,14 @@
 # ============================================================
 # NOVA HUD - theme.py
-# Palette de la maquette "Desktop Island" + QSS global.
+# Palette de la maquette "Desktop Island" (v4) + QSS global.
 # Fond #0A0A0C, cartes #141418 (coins 13px), bordures #242429,
 # bleu NOVA #38BDF8, emeraude #38E8B0, orange #FF6B2B,
 # gris secondaire #8E8E93, texte #F4F4F6.
+# Nouveautes v4 : boutons retro (.retro-media-btn : bg #111318,
+# bordure #2A3444, coins 4px, relief inset ; hover bordure
+# #38BDF8 ; actif bg #0E2236 / texte #7DD3FC), badges media
+# arrondis 4px, pill source mono 4px, icone VOL bleu / MUTE
+# orange, bouton "+ Audio" #11151E, labels anneaux SYSTEM.
 # ============================================================
 from PySide6.QtGui import QColor
 
@@ -35,6 +40,10 @@ QSS = """
 #MonoOrange { color: #FF6B2B; font-size: 10px; }
 #MonoTiny { color: #8E8E93; font-size: 10px; }
 #MonoInfo { color: #38BDF8; font-size: 10px; }
+#MonoWhite { color: rgba(255,255,255,204); font-size: 10px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace; }
+#RingLabel { color: #8E8E93; font-size: 10px; font-weight: 600;
+    letter-spacing: 1px; }
 #BatteryVal { color: rgba(255,255,255,230); font-size: 11px; font-weight: 500; }
 #CardLabel { color: #8E8E93; font-size: 10px; font-weight: 600;
     letter-spacing: 1px; }
@@ -57,6 +66,50 @@ QSS = """
     background: rgba(255,107,43,38); color: #FF6B2B; border: none;
     border-radius: 8px; font-size: 10px; padding: 1px 8px;
     font-family: 'JetBrains Mono', 'Consolas', monospace; font-weight: 600;
+}
+#SourcePill {
+    background: rgba(56,189,248,38); color: #38BDF8;
+    border: 1px solid rgba(56,189,248,77); border-radius: 4px;
+    font-size: 10px; padding: 1px 8px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
+#MediaBadgeGreen {
+    background: rgba(56,232,176,38); color: #38E8B0; border: none;
+    border-radius: 4px; font-size: 10px; padding: 1px 8px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace; font-weight: 600;
+}
+#MediaBadgeOrange {
+    background: rgba(255,107,43,38); color: #FF6B2B; border: none;
+    border-radius: 4px; font-size: 10px; padding: 1px 8px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace; font-weight: 600;
+}
+#VolIcon {
+    color: #38BDF8; font-size: 10px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
+#VolIconMuted {
+    color: #FF6B2B; font-size: 10px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
+QPushButton#AudioBtn {
+    background: #11151E; color: #7DD3FC;
+    border: 1px solid rgba(56,189,248,77); border-radius: 4px;
+    font-size: 10px; padding: 2px 8px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
+QPushButton#AudioBtn:hover { background: #19202E; }
+QPushButton#RetroBtn {
+    background: #111318; color: #D8E6F5;
+    border: 1px solid #2A3444; border-radius: 4px;
+    font-size: 10px; padding: 2px 8px;
+    font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
+QPushButton#RetroBtn:hover {
+    background: #161C26; border-color: #38BDF8; color: #FFFFFF;
+}
+QPushButton#RetroBtn:pressed { background: #0D1015; margin-top: 1px; }
+QPushButton#RetroBtn[retroActive="true"] {
+    background: #0E2236; border-color: #38BDF8; color: #7DD3FC;
 }
 #DockPill {
     background: #121216; border: 1px solid #222228; border-radius: 17px;
