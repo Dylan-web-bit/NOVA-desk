@@ -7,10 +7,11 @@
 # - Tiroir ouvert : 620x292 COLLE au bord haut (pas de gap),
 #   coins inferieurs 18px, bordure rgba(255,255,255,0.14),
 #   ombre douce sous le panneau
-# - Ouverture AU CLIC (le survol ne fait que arreter le repli),
-#   animation 240 ms cubic-bezier(0.22,1,0.36,1) (OutCubic),
-#   repli auto 0,2s apres sortie souris, Ctrl+Espace global
-#   (deplie ou replie + des-epingle), Epingler, parametres.
+# - Ouverture DYNAMIQUE au survol de la souris (et au clic,
+#   ou Ctrl+Espace), animation 240 ms cubic-bezier(0.22,1,0.36,1)
+#   (OutCubic), repli auto 0,2s apres sortie souris,
+#   Ctrl+Espace global (deplie ou replie + des-epingle),
+#   Epingler, parametres.
 # - Encoche reduite = TOUT en pause : 0 % CPU en jeu.
 # ============================================================
 import json
@@ -133,7 +134,7 @@ class HudWindow(QWidget):
         self.pill.setObjectName("Pill")
         self.pill.setFixedSize(*COMPACT)
         self.pill.setCursor(Qt.PointingHandCursor)
-        self.pill.setToolTip("NOVA - clic ou Ctrl+Espace")
+        self.pill.setToolTip("NOVA - survol, clic ou Ctrl+Espace")
         pill_lay = QVBoxLayout(self.pill)
         pill_lay.setContentsMargins(0, 1, 0, 0)
         self.pill_eyes = EyesWidget(40, 13)
@@ -373,8 +374,10 @@ class HudWindow(QWidget):
 
     # ---------------- evenements souris / clavier ----------------
     def enterEvent(self, event):
-        # le survol n'OUVRE pas : il annule seulement le repli auto
+        # ouverture dynamique : la souris touche l'encoche -> ouverture
         self._collapse_timer.stop()
+        if not self.expanded:
+            self.expand()
         self.update()
         super().enterEvent(event)
 

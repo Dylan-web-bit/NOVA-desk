@@ -25,8 +25,8 @@ Si PowerShell bloque l'activation du venv :
 
 ## Utilisation
 
-- **Clic sur l'encoche** ou **Ctrl+Espace** : ouvrir / réduire
-  (le survol seul n'ouvre pas : il arrête juste le repli auto).
+- **Survol de l'encoche** (ouverture dynamique), **clic** ou **Ctrl+Espace** :
+  ouvrir / réduire.
 - **Souris qui sort** du tiroir : repli automatique après **0,2 s**
   (sauf si épinglé).
 - **📌 Épingler** (header) : garde le tiroir ouvert.
