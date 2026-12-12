@@ -1,0 +1,136 @@
+/* ============================================================
+   Vayli-HUD - style.css
+   Fond noir semi-transparent + flou d'arriere-plan (blur 16px),
+   bord arrondi 24px, contour degrade cyan -> violet neon.
+   ============================================================ */
+
+/* La fenetre Electron est transparente : rien de visible ici */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { background: transparent; overflow: hidden; }
+body { font-family: "Segoe UI", sans-serif; color: #e8ecf4; user-select: none; }
+
+/* ---------- Carte commune (pilule + tiroir) ---------- */
+.glass {
+  background: rgba(12, 14, 22, 0.88);
+  backdrop-filter: blur(16px);
+  position: relative;
+}
+.glass::before {                    /* contour degrade 1px */
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit; padding: 1px;
+  background: linear-gradient(90deg, #00F0FF, #8A2BE2);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* ---------- ETAT REDUIT : pilule 220 x 36 ---------- */
+#pill {
+  width: 220px; height: 36px;
+  border-radius: 18px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 12px;
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); /* spring */
+}
+#pill:hover { transform: scale(1.04); }
+#pill.hidden { display: none; }
+#clock-mini { font-size: 12px; font-weight: 600; opacity: 0.9; }
+#mic-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #56607a;               /* gris = micro coupe */
+  margin-left: auto;
+}
+#mic-dot.on { background: #00F0FF; box-shadow: 0 0 8px #00F0FF; }
+
+.drag { -webkit-app-region: drag; }          /* zone deplacable */
+button, input, textarea { -webkit-app-region: no-drag; }
+
+/* ---------- ETAT DEPLIE : tiroir 540 x 190 ---------- */
+#drawer {
+  width: 540px; height: 190px;
+  border-radius: 24px;
+  padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 6px;
+  animation: pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); /* spring */
+}
+#drawer.hidden { display: none; }
+@keyframes pop {
+  from { transform: translateY(-14px) scale(0.96); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+#drawer-head { display: flex; align-items: center; gap: 10px; height: 34px; }
+#clock-main { font-size: 14px; font-weight: 700; }
+#btn-quit { margin-left: auto; }
+
+#tools {
+  flex: 1; overflow-y: auto;          /* scroll discret si ca deborde */
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+}
+.tool {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  padding: 6px 8px;
+  min-width: 0; min-height: 0;
+  overflow: hidden;
+}
+.tool h3 { font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+           color: #00F0FF; margin-bottom: 4px; font-weight: 600; }
+.tool .muted { color: #5d6680; }
+.tool ul { list-style: none; }
+.tool li { font-size: 11px; padding: 2px 4px; border-radius: 6px;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tool li:hover { background: rgba(0, 240, 255, 0.12); }
+
+/* Voix */
+#voice-live { font-size: 11px; color: #aab4cc; height: 30px; overflow: hidden; }
+#voice-row { display: flex; gap: 4px; }
+#voice-input {
+  flex: 1; min-width: 0; font-size: 11px; padding: 3px 6px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; color: #fff; outline: none;
+}
+#voice-input:focus { border-color: #00F0FF; }
+
+/* Medias */
+#media-title { font-size: 11px; color: #aab4cc; white-space: nowrap;
+               overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+#media-btns { display: flex; gap: 6px; }
+
+/* Minuteur */
+#timer-chips { display: flex; gap: 4px; }
+#timer-left { font-size: 16px; font-weight: 700; color: #8A2BE2; margin-top: 2px; }
+
+/* Notes */
+#notes {
+  width: 100%; height: 44px; resize: none;
+  font-size: 11px; padding: 4px 6px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; color: #fff; outline: none;
+}
+
+/* Etagere */
+#shelf-drop {
+  height: 30px; border: 1px dashed #8A2BE2; border-radius: 8px;
+  font-size: 10px; color: #8A2BE2;
+  display: flex; align-items: center; justify-content: center;
+}
+#shelf-drop.over { background: rgba(138, 43, 226, 0.2); }
+#shelf-list li { font-size: 10px; }
+
+/* ---------- Boutons ---------- */
+button {
+  background: rgba(255,255,255,0.07); color: #e8ecf4;
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px; font-size: 12px; padding: 3px 8px; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+button:hover { background: rgba(0, 240, 255, 0.15); border-color: #00F0FF; }
+button.ghost { background: transparent; border: none; font-size: 13px; opacity: 0.6; }
+button.ghost:hover { opacity: 1; }

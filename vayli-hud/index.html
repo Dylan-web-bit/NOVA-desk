@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Vayli-HUD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ============ ETAT REDUIT : la pilule ============ -->
+  <div id="pill" class="glass drag">
+    <canvas id="wave-mini" width="120" height="22"></canvas>
+    <div id="clock-mini">--:--</div>
+    <div id="mic-dot" title="Micro inactif"></div>
+  </div>
+
+  <!-- ============ ETAT DEPLIE : le tiroir d'outils ============ -->
+  <div id="drawer" class="glass hidden">
+
+    <!-- En-tete : onde sonore + horloge + quitter -->
+    <div id="drawer-head">
+      <canvas id="wave-main" width="220" height="34"></canvas>
+      <div id="clock-main">--:--</div>
+      <button id="btn-quit" class="ghost" title="Quitter Vayli-HUD">✕</button>
+    </div>
+
+    <div id="tools">
+
+      <!-- 1. Assistant vocal & dictee -->
+      <section class="tool" id="tool-voice">
+        <h3>Assistant vocal</h3>
+        <div id="voice-live">Clique 🎙 puis parle, ou tape ci-dessous</div>
+        <div id="voice-row">
+          <input id="voice-input" type="text" placeholder="ouvre calculatrice, cherche chats..." />
+          <button id="mic-btn" title="Activer / couper le micro">🎙</button>
+        </div>
+      </section>
+
+      <!-- 2. Historique du presse-papiers -->
+      <section class="tool" id="tool-clip">
+        <h3>Presse-papiers</h3>
+        <ul id="clip-list"><li class="muted">Rien copie pour l'instant</li></ul>
+      </section>
+
+      <!-- 3. Controle musique -->
+      <section class="tool" id="tool-media">
+        <h3>Musique</h3>
+        <div id="media-title">Titre inconnu</div>
+        <div id="media-btns">
+          <button data-media="prev" title="Precedente">⏮</button>
+          <button data-media="play" title="Lecture / Pause">⏯</button>
+          <button data-media="next" title="Suivante">⏭</button>
+          <button data-media="mute" title="Muet">🔇</button>
+        </div>
+      </section>
+
+      <!-- 4. Minuteur rapide -->
+      <section class="tool" id="tool-timer">
+        <h3>Minuteur</h3>
+        <div id="timer-chips">
+          <button data-min="1">1 min</button>
+          <button data-min="5">5 min</button>
+          <button data-min="25">25 min</button>
+          <button id="timer-stop" title="Arreter">✕</button>
+        </div>
+        <div id="timer-left" class="big">--:--</div>
+      </section>
+
+      <!-- 5. Notes express -->
+      <section class="tool" id="tool-notes">
+        <h3>Notes express</h3>
+        <textarea id="notes" placeholder="Ecris une idee, sauvegarde auto..."></textarea>
+      </section>
+
+      <!-- 6. Etagere a fichiers -->
+      <section class="tool" id="tool-shelf">
+        <h3>Etagere</h3>
+        <div id="shelf-drop">Depose un fichier ici</div>
+        <ul id="shelf-list"></ul>
+      </section>
+
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
