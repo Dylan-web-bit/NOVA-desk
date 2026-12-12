@@ -259,17 +259,15 @@ class WaveWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        bars = 36
+        bars = 34
         bw = w / bars
-        grad = QLinearGradient(0, 0, w, 0)
-        grad.setColorAt(0.0, QColor("#38E8B0"))
-        grad.setColorAt(0.5, QColor("#7de8d0"))
-        grad.setColorAt(1.0, QColor("#38b8e8"))
         p.setPen(Qt.NoPen)
-        p.setBrush(grad)
         levels = list(self._levels)[-bars:]
         for i in range(bars):
             lvl = levels[i] if i < len(levels) else 0.0
-            bh = max(2.0, min(1.0, lvl * 1.6) * (h - 4))
-            p.drawRoundedRect(QRectF(i * bw + 1, (h - bh) / 2, bw - 2, bh), 2, 2)
+            amp = max(0.12, min(1.0, lvl * 1.6))
+            bh = max(3.0, amp * (h - 4))
+            p.setBrush(QColor("#38E8B0") if i % 5 == 0 else QColor("#38BDF8"))
+            p.drawRoundedRect(QRectF(i * bw + bw * 0.3, (h - bh) / 2,
+                                     max(3.0, bw * 0.4), bh), 4, 4)
         p.end()

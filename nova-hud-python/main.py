@@ -1,7 +1,8 @@
 # ============================================================
 # NOVA HUD - main.py (point d'entree)
-# Encoche feline lumineuse anquee en haut au centre de l'ecran,
-# tiroir 680x310 a 6 onglets, raccourci global Ctrl+Espace.
+# Encoche retro noir & bleu (yeux bleus clignants) collee en
+# haut au centre de l'ecran ; au survol / Ctrl+Espace elle
+# s'ouvre en carte flottante 680px a 6 onglets.
 # Lancement : python main.py
 # ============================================================
 import sys

@@ -139,7 +139,8 @@ class StatsWorker(QThread):
         import time
         while not self._stop:
             data = {"cpu": None, "ram_gb": None, "ram_total_gb": None,
-                    "disk": None, "temp": None, "battery": None,
+                    "disk": None, "disk_gb": None, "disk_total_gb": None,
+                    "temp": None, "battery": None,
                     "plugged": None, "freq_ghz": None}
             try:
                 data["cpu"] = psutil.cpu_percent(interval=None)
@@ -154,7 +155,10 @@ class StatsWorker(QThread):
                 data["ram_total_gb"] = vm.total / (1024 ** 3)
                 try:
                     part = psutil.disk_partitions()[0]
-                    data["disk"] = psutil.disk_usage(part.mountpoint).percent
+                    usage = psutil.disk_usage(part.mountpoint)
+                    data["disk"] = usage.percent
+                    data["disk_gb"] = usage.used / (1024 ** 3)
+                    data["disk_total_gb"] = usage.total / (1024 ** 3)
                 except Exception:
                     pass
                 try:

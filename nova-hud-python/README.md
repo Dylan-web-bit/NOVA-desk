@@ -1,82 +1,79 @@
-# NOVA HUD (Python / PySide6)
+# NOVA HUD — Encoche & Suivi Budget Courbe
 
-Encoche "Dynamic Island" pour Windows 10 / 11, inspiree de Vayli :
-une petite encoche noire **148 x 38** collee en haut au centre de l'ecran
-avec deux **yeux felins** vert/cyan qui clignent et pulsent avec ta voix.
-Au survol (ou **Ctrl + Espace**), elle s'ouvre en animation vers un
-tiroir **700 x 348** avec 6 onglets.
+Assistant de bureau Windows façon **Dynamic Island** : une petite encoche
+rétro noir & bleu collée en haut au centre de l'écran, avec deux yeux bleus
+qui clignent. Au survol (ou **Ctrl+Espace**) elle s'ouvre en carte flottante
+de 680px avec 6 modules.
 
-## Installation (Windows, PowerShell)
+> Copie fidèle de la maquette HTML `nova_hud_encoche_suivi_budget_courbe.html`
+> (thème rétro : dégradé yeux #E0F2FE→#38BDF8→#0284C7, carte #0A0A0C,
+> bord #242429, coins 24px, accent budget #38E8B0 / #FF6B2B).
+
+## Installation (Windows 10/11, Python 3.10+)
 
 ```powershell
 cd nova-hud-python
 python -m venv .venv
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # une seule fois, si PowerShell bloque les scripts
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python main.py
 ```
 
-Quitter : clic droit sur l'encoche -> **Quitter**.
+Si PowerShell bloque l'activation du venv :
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` puis réessaie.
+
+## Utilisation
+
+- **Survol** de l'encoche ou **Ctrl+Espace** : ouvrir / réduire.
+- **Souris qui sort** de la carte : repli automatique après **0,2 s**.
+- **📌 Épingler** (header) : garde la carte ouverte.
+- **🎤 micro** (header) : active / coupe l'écoute vocale.
+- **Clic droit sur l'encoche** : menu (Ouvrir, Paramètres ville/devise, Quitter).
+- Quand l'encoche est réduite, **tout est en pause** (stats, micro,
+  animations) → 0 % de CPU en jeu.
+
+## Les 6 onglets (dock rond en bas)
+
+1. **Home & Météo** — horloge HH:MM:SS, date, badge ACTIF ; météo Open-Meteo
+   (gratuit, sans clé) avec boutons rapides **TNR / PAR / TYO** qui
+   rechargent la vraie météo de la ville, température en orange.
+2. **Performance PC** — CPU (vert, GHz), RAM (orange, Go), Stockage (bleu,
+   Go) via psutil + bouton **Mode Jeu : ACTIF/NORMAL**.
+3. **Lecteur Multimédia** — titre/artiste/progression du lecteur Windows
+   (SMTC), ⏮ Pause ⏭, curseur de volume, chips de source.
+4. **Statistiques Budget & Argent** — champ **+ Budget** et **- Prix demandé**
+   (validation par Entrée), **courbe de suivi** qui monte en vert / descend
+   en orange, badge En hausse / En baisse / Stable, journal, devise Ar/€/$,
+   sauvegarde JSON locale (reset auto chaque jour).
+5. **Étagère à fichiers** — glisser-déposer (ou bouton), clic = ouvrir,
+   garde les fichiers sous la main.
+6. **Assistant Vocal NOVA** — conversation écrite + dictée fr-FR (bouton
+   Parler), onde sonore réactive au micro, commandes : "ouvre chrome",
+   "quel est mon budget", "mets pause", "monte le volume", "quelle heure".
 
 ## Structure
 
 ```
 nova-hud-python/
-├── main.py                → point d'entree
-├── requirements.txt       → dependances (winrt-* installe seulement sous Windows, pre-compile)
+├── main.py                → point d'entrée
+├── requirements.txt       → PySide6, psutil, sounddevice, numpy,
+│                            SpeechRecognition, requests (+ winrt-* sur Windows)
+├── README.md
 └── nova/
-    ├── hud_window.py      → fenetre sans bordure, always-on-top, halo, Epingler, parametres
-    ├── theme.py           → palette OLED + style QSS global
-    ├── eyes_widget.py     → yeux felins (clignement aleatoire, pulsation vocale, pause())
-    ├── voice.py           → dictation fr-FR, onde sonore, commandes, micro auto-off apres 120 s
-    ├── drawer.py          → tiroir 680x310 : header + 6 onglets + dock d'icones
-    ├── budget_manager.py  → budget du jour, JSON local, reset auto a minuit
-        └── win_tools.py       → SMTC winrt, touches medias, psutil, Open-Meteo, hotkey global
+    ├── hud_window.py      → encoche 56×24 <-> carte flottante 680×390,
+    │                        animation 200 ms, Ctrl+Espace global, épingler
+    ├── theme.py           → palette + QSS (noir & bleu rétro)
+    ├── eyes_widget.py     → yeux rétro rectangulaires bleus + logo header
+    ├── voice.py           → dictée fr-FR, niveau micro, onde sonore
+    ├── drawer.py          → header, 6 onglets, courbe budget, dock d'icônes
+    ├── budget_manager.py  → points + journal, JSON %LOCALAPPDATA%/NovaHud
+    └── win_tools.py       → psutil, SMTC/média, météo Open-Meteo, hotkey
 ```
 
-## Palette
+## Limites honnêtes
 
-| Role | Couleur |
-|---|---|
-| Fond OLED | `#0A0A0C` |
-| Cartes | `#141418` |
-| Bordures | `#242429` |
-| Accent neon cyan/emeraude | `#38E8B0` |
-| Actif / alerte | `#FF6B2B` |
-| Inactif | `#8E8E93` |
-
-## Les 6 onglets (dock du bas)
-
-1. **Home & Meteo** : horloge grand format, date, meteo Open-Meteo
-   (gratuite, **sans cle API**), min/max, ville configurable dans Parametres.
-2. **Performance PC** : jauges CPU (degrade cyan), RAM (degrade orange),
-   GPU/Disque (violet), interrupteur **Mode Jeu (Zero Lag)** et bouton
-   **Liberer la memoire cache**.
-3. **Multimedia** : titre/artiste reels du lecteur Windows actif via
-   **SMTC (winrt)**, Precedent / Lecture-Pause / Suivant, volume.
-4. **Budget** : budget du jour / entree d'argent, champ depense, courbe
-   temps reel (monte/descend), % restant, total depense, historique.
-   Sauvegarde : `%LOCALAPPDATA%\NovaHud\budget_data.json` (ex : 50 000 Ar).
-5. **Etagere** : glisser-deposer de fichiers DEPUIS l'explorateur ET
-   vers une autre application, ouverture d'un clic / double-clic.
-6. **Assistant vocal** : onde sonore cyan/emeraude, transcription fr-FR,
-   commandes : "ouvre chrome", "quel est mon budget restant ?", "mets pause",
-   "monte le volume", "cherche python tutoriel", "quelle heure est-il ?".
-
-## Performance en jeu (garantie par conception)
-
-- Encoche reduite : **tout est arrete** (animations des yeux, onde vocale,
-  sonde psutil, micro). Boucle CPU = 0. Aucun timer actif.
-- Micro : flux ferme automatiquement apres **120 s de silence** (`wake()` le relance).
-- Les controls medias passent par les touches multimedia Windows (instantanes).
-
-## Limites honnetes
-
-- La **dictation vocale** utilise l'API Google via SpeechRecognition → Internet requis.
-- **SMTC** (titre musique reel) necessite les paquets `winrt-*`, donc Windows uniquement ;
-  sans lui, les boutons marchent quand meme via les touches medias.
-- La **temperature** CPU depend des capteurs de ta carte mere ; souvent
-  inaccessible sans driver (Core Temp, HWiNFO...). Le reste fonctionne.
-- Le bouton **Jeu / Performance** est plus efficace lance en administrateur.
-- La meteo demande une connexion Internet (Open-Meteo, sans inscription).
+- Les boutons **VLC / YouTube / Spotify** de l'onglet média sont des
+  sélecteurs visuels : le titre réel vient du lecteur Windows actif (SMTC).
+- La voix utilise l'API Google (gratuite) → nécessite Internet ; les autres
+  onglets marchent hors ligne (la météo a besoin du réseau).
+- Le volume utilise les touches multimédia Windows (pas par application).
