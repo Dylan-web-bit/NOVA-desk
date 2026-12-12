@@ -14,7 +14,10 @@ tiroir **560×288 px** collé au bord supérieur, avec 6 modules.
 
 Double-clique sur **`lancer.bat`** (à la racine du dépôt, à côté du dossier
 `nova-hud-python`) : il détecte le bon chemin, crée l'environnement virtuel,
-installe les dépendances au premier lancement puis démarre NOVA HUD.
+installe les dépendances au premier lancement puis démarre NOVA HUD —
+**le terminal se ferme automatiquement** (lancement via `pythonw.exe`, sans
+fenêtre noire ; si NOVA n'arrive pas à démarrer, le bat repasse en mode
+diagnostic avec la console pour afficher l'erreur).
 
 ## Installation manuelle (Windows 10/11, Python 3.10+)
 

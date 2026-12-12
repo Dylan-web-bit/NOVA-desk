@@ -66,11 +66,18 @@ if errorlevel 1 (
     )
 )
 
-rem ---- 5. lancer NOVA HUD ----
-echo [NOVA] Demarrage...
-".venv\Scripts\python.exe" main.py
+rem ---- 5. lancer NOVA HUD (le terminal se ferme tout seul) ----
+echo [NOVA] Demarrage... le terminal se ferme automatiquement.
+rem pythonw.exe = Python SANS fenetre noire ; NOVA tourne en fond.
+start "" ".venv\Scripts\pythonw.exe" main.py
+rem 4 secondes pour verifier que NOVA est bien parti :
+timeout /t 4 /nobreak >nul
+tasklist /FI "IMAGENAME eq pythonw.exe" 2>nul | find /I "pythonw.exe" >nul
 if errorlevel 1 (
+    echo [ATTENTION] NOVA n'a pas demarre. Mode diagnostic :
+    echo (relance avec la console pour voir l'erreur^)
     echo.
-    echo [ERREUR] NOVA HUD s'est arrete : lis le message ci-dessus.
+    ".venv\Scripts\python.exe" main.py
     pause
 )
+exit /b 0
