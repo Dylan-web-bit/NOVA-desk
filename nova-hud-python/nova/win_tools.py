@@ -278,17 +278,31 @@ class MediaWorker(QThread):
     def run(self):
         if not IS_WIN:
             return
-        try:
-            from winsdk.windows.media.control import (
-                GlobalSystemMediaTransportControlsSessionManager as MediaManager)
-        except ImportError:
-            # Sans winsdk : rien a afficher, les boutons restent
+        MediaManager = self._load_smtc()
+        if MediaManager is None:
+            # Sans module SMTC : rien a afficher, les boutons restent
             # fonctionnels via les touches media.
             return
         try:
             asyncio.run(self._loop(MediaManager))
         except Exception:
             pass
+
+    @staticmethod
+    def _load_smtc():
+        """Charge SMTC : winsdk (ancien) ou winrt-* (moderne)."""
+        try:
+            from winsdk.windows.media.control import (
+                GlobalSystemMediaTransportControlsSessionManager)
+            return GlobalSystemMediaTransportControlsSessionManager
+        except ImportError:
+            pass
+        try:
+            from winrt.windows.media.control import (
+                GlobalSystemMediaTransportControlsSessionManager)
+            return GlobalSystemMediaTransportControlsSessionManager
+        except ImportError:
+            return None
 
     async def _loop(self, MediaManager):
         import time

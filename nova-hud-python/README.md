@@ -24,7 +24,7 @@ Quitter : clic droit sur l'encoche -> **Quitter**.
 ```
 nova-hud-python/
 ├── main.py                → point d'entree
-├── requirements.txt       → dependances (winsdk installe seulement sous Windows)
+├── requirements.txt       → dependances (winrt-* installe seulement sous Windows, pre-compile)
 └── nova/
     ├── hud_window.py      → fenetre sans bordure, always-on-top, halo, Epingler, parametres
     ├── theme.py           → palette OLED + style QSS global
@@ -32,7 +32,7 @@ nova-hud-python/
     ├── voice.py           → dictation fr-FR, onde sonore, commandes, micro auto-off apres 120 s
     ├── drawer.py          → tiroir 680x310 : header + 6 onglets + dock d'icones
     ├── budget_manager.py  → budget du jour, JSON local, reset auto a minuit
-    ├── win_tools.py       → SMTC winsdk, touches medias, psutil, Open-Meteo, hotkey global
+    ├── win_tools.py       → SMTC winrt, touches medias, psutil, Open-Meteo, hotkey global
     └── widgets_extra.py   → Sparkline (courbes CPU/RAM)
 ```
 
@@ -55,7 +55,7 @@ nova-hud-python/
    (si capteur accessible), courbes temps reel, bouton **Jeu / Performance**
    (libere la memoire de travail).
 3. **Multimedia** : titre/artiste reels du lecteur Windows actif via
-   **SMTC (winsdk)**, Precedent / Lecture-Pause / Suivant, volume.
+   **SMTC (winrt)**, Precedent / Lecture-Pause / Suivant, volume.
 4. **Budget** : budget du jour / entree d'argent, champ depense, courbe
    temps reel (monte/descend), % restant, total depense, historique.
    Sauvegarde : `%LOCALAPPDATA%\NovaHud\budget_data.json` (ex : 50 000 Ar).
@@ -75,7 +75,7 @@ nova-hud-python/
 ## Limites honnetes
 
 - La **dictation vocale** utilise l'API Google via SpeechRecognition → Internet requis.
-- **SMTC** (titre musique reel) necessite `winsdk`, donc Windows uniquement ;
+- **SMTC** (titre musique reel) necessite les paquets `winrt-*`, donc Windows uniquement ;
   sans lui, les boutons marchent quand meme via les touches medias.
 - La **temperature** CPU depend des capteurs de ta carte mere ; souvent
   inaccessible sans driver (Core Temp, HWiNFO...). Le reste fonctionne.

@@ -5,4 +5,9 @@ sounddevice>=0.4.6
 numpy>=1.26
 SpeechRecognition>=3.10
 requests>=2.31
-winsdk>=1.0.0b10 ; sys_platform == "win32"
+# SMTC (titre/artistes du lecteur Windows) : paquets pre-compiles,
+# pas besoin de CMake. Ne s'installent que sous Windows.
+winrt-Windows.Media.Control>=2.3 ; sys_platform == "win32"
+winrt-Windows.Foundation>=2.3 ; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=2.3 ; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=2.3 ; sys_platform == "win32"
