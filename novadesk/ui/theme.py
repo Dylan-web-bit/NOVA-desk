@@ -45,7 +45,12 @@ QLabel {{ background: transparent; }}
 #Muted {{ color: {c['muted']}; }}
 #SectionTitle {{ color: {c['muted']}; font-size: 11px; font-weight: 600;
     letter-spacing: 1px; text-transform: uppercase; }}
-#CompactBrand {{ color: {c['accent']}; font-weight: 700; font-size: 15px; }}
+#CompactBrand {{ color: {c['accent']}; font-weight: 700; font-size: 14px; }}
+#CompactActivity {{ color: {c['muted']}; font-size: 12px; }}
+QPushButton#Tile {{
+    font-size: 14px; padding: 8px; border-radius: 12px;
+}}
+QPushButton#Tile:hover {{ background: {c['surface2']}; border-color: {c['accent']}; }}
 #TimerDigits {{ font-size: 40px; font-weight: 600; }}
 
 QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QComboBox {{

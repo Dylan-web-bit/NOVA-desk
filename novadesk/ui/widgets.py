@@ -1,5 +1,5 @@
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath
+from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QPainter, QPen, QPainterPath
 from PySide6.QtWidgets import QProgressBar, QVBoxLayout, QWidget, QLabel
 
 
@@ -15,10 +15,10 @@ class LabeledBar(QWidget):
         self.value = QLabel("-")
         self.value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         row = QWidget()
-        row_l = QVBoxLayout(row)
-        row_l.setContentsMargins(0, 0, 0, 0)
-        row_l.addWidget(self.label)
-        row_l.addWidget(self.value)
+        row_lay = QVBoxLayout(row)
+        row_lay.setContentsMargins(0, 0, 0, 0)
+        row_lay.addWidget(self.label)
+        row_lay.addWidget(self.value)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
@@ -72,4 +72,35 @@ class Sparkline(QWidget):
         color = QColor(self._color)
         color.setAlpha(36)
         painter.fillPath(fill, color)
+        painter.end()
+
+
+class Eyes(QWidget):
+    """Deux petits yeux dont les pupilles suivent le curseur (style Vayli)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(44, 16)
+        self._timer = QTimer(self)
+        self._timer.setInterval(60)
+        self._timer.timeout.connect(self.update)
+        self._timer.start()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        cursor = QCursor.pos()
+        for cx in (12, 32):
+            cy = self.height() / 2.0
+            center_global = self.mapToGlobal(QPointF(cx, cy).toPoint())
+            dx = cursor.x() - center_global.x()
+            dy = cursor.y() - center_global.y()
+            norm = max(1.0, (dx * dx + dy * dy) ** 0.5)
+            px = dx / norm * 2.2
+            py = dy / norm * 2.2
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor("#e9e9f0"))
+            painter.drawEllipse(QPointF(cx, cy), 5.2, 5.2)
+            painter.setBrush(QColor("#111118"))
+            painter.drawEllipse(QPointF(cx + px, cy + py), 2.4, 2.4)
         painter.end()

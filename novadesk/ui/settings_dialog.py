@@ -46,6 +46,16 @@ class SettingsDialog(QDialog):
         self.leave_box.setChecked(settings.get("ui.collapse_on_leave", True))
         form.addRow("", self.leave_box)
 
+        self.eyes_box = QCheckBox("Yeux dans l'encoche (suivent le curseur)")
+        self.eyes_box.setChecked(settings.get("ui.notch_eyes", True))
+        form.addRow("", self.eyes_box)
+
+        self.opacity_spin = QSpinBox()
+        self.opacity_spin.setRange(20, 100)
+        self.opacity_spin.setSuffix(" %")
+        self.opacity_spin.setValue(settings.get("ui.notch_opacity", 100))
+        form.addRow("Opacite de l'encoche au repos", self.opacity_spin)
+
         self.hotkey_edit = QLineEdit(settings.get("hotkeys.toggle_panel", "Ctrl+Alt+N"))
         self.hotkey_edit.setPlaceholderText("ex : Ctrl+Alt+N")
         form.addRow("Raccourci global", self.hotkey_edit)
@@ -110,6 +120,8 @@ class SettingsDialog(QDialog):
         s.set("general.start_compact", self.compact_box.isChecked())
         s.set("ui.hover_expand", self.hover_box.isChecked())
         s.set("ui.collapse_on_leave", self.leave_box.isChecked())
+        s.set("ui.notch_eyes", self.eyes_box.isChecked())
+        s.set("ui.notch_opacity", self.opacity_spin.value())
         s.set("hotkeys.toggle_panel", self.hotkey_edit.text().strip() or "Ctrl+Alt+N")
         s.set("stats.refresh_seconds", self.stats_spin.value())
         s.set("ai.base_url", self.base_url.text().strip())

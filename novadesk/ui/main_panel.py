@@ -1,18 +1,21 @@
-"""Panneau flottant principal : mode encoche (notch) + mode developpe.
+"""Panneau flottant principal : encoche (notch) + panneau developpe.
 
-Inspiré des apps "notch" (Vayli / Dynamic Island) :
-- compact : petite encoche horizontale ancree en haut au centre de l'ecran ;
-- survol  : le panneau se developpe automatiquement ;
-- sortie  : la souris quitte le panneau -> il se replie (configurable) ;
-- Ctrl+Alt+N ou l'icone de notification : afficher/masquer completement.
+Fidele au concept Vayli / Dynamic Island :
+- au repos : encoche noire fine, collee au bord superieur, centree,
+  avec des yeux qui suivent le curseur et l'heure ;
+- activite en direct dans l'encoche (minuteur en cours) ;
+- survol / clic : le panneau se deploie vers le bas avec animation ;
+- la souris s'eloigne : le panneau se replie (configurable) ;
+- Ctrl+Alt+N ou l'icone de notification : afficher/masquer.
 """
-from PySide6.QtCore import QTime, QTimer, QEvent, Qt
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QRect, QTime, QTimer, Qt
 from PySide6.QtWidgets import (
-    QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
 PAGES = [
+    ("home", "Accueil"),
     ("notes", "Notes"),
     ("stats", "Statistiques"),
     ("control", "Controle PC"),
@@ -22,12 +25,14 @@ PAGES = [
     ("timer", "Minuteur"),
 ]
 
+QWIDGETSIZE_MAX = 16777215
+
 
 class MainPanel(QWidget):
     """Fenetre sans bordure, toujours au-dessus, deux modes d'affichage."""
 
     EXPANDED_SIZE = (780, 620)
-    COMPACT_SIZE = (190, 34)
+    COMPACT_SIZE = (230, 32)
 
     def __init__(self, pages: dict, settings, parent=None, settings_requested=None):
         super().__init__(
@@ -38,9 +43,13 @@ class MainPanel(QWidget):
         self.pages = pages
         self.compact = True
         self._drag_pos = None
+        self._activity = None
+        self._anim = None
         self.settings_requested = settings_requested
         self.hover_expand = True
         self.collapse_on_leave = True
+        self.notch_eyes = True
+        self.notch_opacity = 100
 
         self._collapse_timer = QTimer(self)
         self._collapse_timer.setSingleShot(True)
@@ -50,11 +59,6 @@ class MainPanel(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.root = QFrame(self)
         self.root.setObjectName("Root")
-        from PySide6.QtWidgets import QGraphicsDropShadowEffect
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(30)
-        shadow.setOffset(0, 4)
-        self.root.setGraphicsEffect(shadow)
 
         self.root_lay = QVBoxLayout(self)
         self.root_lay.setContentsMargins(14, 14, 14, 14)
@@ -107,22 +111,18 @@ class MainPanel(QWidget):
 
         self.compact_view = QFrame(self.root)
         compact_lay = QHBoxLayout(self.compact_view)
-        compact_lay.setContentsMargins(12, 2, 12, 2)
-        compact_lay.setSpacing(8)
+        compact_lay.setContentsMargins(14, 2, 14, 2)
+        compact_lay.setSpacing(10)
+        self.eyes = None
         logo = QLabel("NOVA")
         logo.setObjectName("CompactBrand")
         self.compact_clock = QLabel("")
-        self.compact_clock.setObjectName("Muted")
-        expand_btn = QPushButton("v")
-        expand_btn.setObjectName("Ghost")
-        expand_btn.setCursor(Qt.PointingHandCursor)
-        expand_btn.setFixedWidth(26)
-        expand_btn.clicked.connect(self.expand)
+        self.compact_clock.setObjectName("CompactActivity")
         compact_lay.addWidget(logo)
         compact_lay.addStretch(1)
         compact_lay.addWidget(self.compact_clock)
         compact_lay.addStretch(1)
-        compact_lay.addWidget(expand_btn)
+        self.compact_view.setCursor(Qt.PointingHandCursor)
 
         root_inner.addWidget(self.compact_view)
         root_inner.addWidget(self.body)
@@ -133,35 +133,80 @@ class MainPanel(QWidget):
         self.clock_timer.setInterval(20000)
         self.clock_timer.timeout.connect(self._update_clock)
         self.clock_timer.start()
+        self._apply_notch_style()
         self._update_clock()
 
         self.installEventFilter(self)
 
-    # --- ancrage ecran -------------------------------------------------
+    # --- apparence de l'encoche ----------------------------------------
+    def _apply_notch_style(self):
+        """Au repos : noir pur, coins arrondis en bas seulement, lumiere d'appoint."""
+        if self.compact:
+            self.root_lay.setContentsMargins(8, 0, 8, 10)
+            accent = self.settings.get("general.accent_color", "#7c6cff") \
+                if self.settings else "#7c6cff"
+            self.root.setStyleSheet(
+                "#Root {"
+                " background: #000000;"
+                " border: none;"
+                f" border-bottom: 2px solid {accent};"
+                " border-radius: 0px 0px 16px 16px;"
+                "}"
+            )
+            self.setWindowOpacity(max(0.2, self.notch_opacity / 100.0))
+            if self.notch_eyes and self.eyes is None:
+                from novadesk.ui.widgets import Eyes
+                self.eyes = Eyes(self.compact_view)
+                lay = self.compact_view.layout()
+                lay.insertWidget(1, self.eyes)
+            elif not self.notch_eyes and self.eyes is not None:
+                self.eyes.deleteLater()
+                self.eyes = None
+        else:
+            self.root_lay.setContentsMargins(14, 14, 14, 14)
+            self.root.setStyleSheet("")
+            self.setWindowOpacity(1.0)
+
+    # --- ancrage ecran ---------------------------------------------------
     def _screen_geo(self):
-        from PySide6.QtGui import QGuiApplication
-        screen = self.screen() or QGuiApplication.primaryScreen()
+        screen = self.screen() or QApplication.primaryScreen()
         return screen.availableGeometry()
 
-    def anchor_compact(self):
-        geo = self._screen_geo()
-        self.move(
+    def _compact_rect(self, geo):
+        return QRect(
             geo.x() + (geo.width() - self.COMPACT_SIZE[0]) // 2,
             geo.y(),
+            self.COMPACT_SIZE[0],
+            self.COMPACT_SIZE[1],
         )
-        self._update_clock()
 
-    def anchor_expanded(self):
-        geo = self._screen_geo()
-        self.move(
+    def _expanded_rect(self, geo):
+        return QRect(
             geo.x() + (geo.width() - self.EXPANDED_SIZE[0]) // 2,
             geo.y() + 6,
+            self.EXPANDED_SIZE[0],
+            self.EXPANDED_SIZE[1],
         )
 
-    def _update_clock(self):
-        self.compact_clock.setText(QTime.currentTime().toString("HH:mm"))
+    def anchor_compact(self):
+        self.setGeometry(self._compact_rect(self._screen_geo()))
+        self._update_clock()
 
-    # --- survol (style Vayli) ------------------------------------------
+    def _update_clock(self):
+        if self._activity:
+            self.compact_clock.setText(self._activity)
+            self.compact_clock.setObjectName("CompactBrand")
+        else:
+            self.compact_clock.setText(QTime.currentTime().toString("HH:mm"))
+            self.compact_clock.setObjectName("CompactActivity")
+        self.compact_clock.setStyleSheet("")
+
+    # --- activite en direct (minuteur, ...) ------------------------------
+    def set_activity(self, text):
+        self._activity = text
+        self._update_clock()
+
+    # --- survol (style Vayli) --------------------------------------------
     def enterEvent(self, event):
         if self.compact and self.hover_expand:
             self.expand()
@@ -176,7 +221,12 @@ class MainPanel(QWidget):
         if self.collapse_on_leave and not self.compact and not self.underMouse():
             self.collapse()
 
-    # --- navigation -----------------------------------------------------
+    def mousePressEvent(self, event):
+        if self.compact and self.hover_expand:
+            self.expand()
+        super().mousePressEvent(event)
+
+    # --- navigation --------------------------------------------------------
     def _open_settings(self):
         if self.settings_requested is not None:
             self.settings_requested()
@@ -196,37 +246,56 @@ class MainPanel(QWidget):
             self.show_animated()
 
     def show_animated(self):
-        from PySide6.QtCore import QPropertyAnimation
         if self.compact:
             self.anchor_compact()
-        self.setWindowOpacity(0.0)
         self.show()
         self.raise_()
-        self.activateWindow()
-        anim = QPropertyAnimation(self, b"windowOpacity", self)
-        anim.setDuration(180)
-        anim.setStartValue(0.0)
-        anim.setEndValue(1.0)
-        anim.start(QPropertyAnimation.DeleteWhenStopped)
+
+    def _animate_to(self, target: QRect, on_done=None):
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX)
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(240)
+        self._anim.setStartValue(self.geometry())
+        self._anim.setEndValue(target)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+
+        def done():
+            self.setFixedSize(target.width(), target.height())
+            self._anim = None
+            if on_done:
+                on_done()
+
+        self._anim.finished.connect(done)
+        self._anim.start(QPropertyAnimation.DeleteWhenStopped)
 
     def expand(self):
-        if not self.compact:
+        if not self.compact or self._anim is not None:
             return
         self._collapse_timer.stop()
         self.compact = False
+        geo = self._screen_geo()
+        target = self._expanded_rect(geo)
         self.compact_view.hide()
         self.body.show()
-        self.setFixedSize(*self.EXPANDED_SIZE)
-        self.anchor_expanded()
+        self._apply_notch_style()
+        self.show_page("home")
+        self._animate_to(target)
 
     def collapse(self):
-        if self.compact:
+        if self.compact or self._anim is not None:
             return
         self.compact = True
-        self.body.hide()
-        self.compact_view.show()
-        self.setFixedSize(*self.COMPACT_SIZE)
-        self.anchor_compact()
+        geo = self._screen_geo()
+        target = self._compact_rect(geo)
+
+        def done():
+            self.body.hide()
+            self.compact_view.show()
+            self._apply_notch_style()
+            self._update_clock()
+
+        self._animate_to(target, on_done=done)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
@@ -234,7 +303,7 @@ class MainPanel(QWidget):
         else:
             super().keyPressEvent(event)
 
-    # --- deplacement manuel (mode developpe) ----------------------------
+    # --- deplacement manuel (panneau developpe) ---------------------------
     def eventFilter(self, obj, event):
         if event.type() == QEvent.MouseButtonPress and self._hit_background(event.position()):
             self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
@@ -251,7 +320,3 @@ class MainPanel(QWidget):
     def restore_position(self):
         """L'encoche s'ancre toujours en haut au centre de l'ecran."""
         self.anchor_compact()
-
-    def closeEvent(self, event):
-        event.ignore()
-        self.hide()

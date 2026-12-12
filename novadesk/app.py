@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication
 
 from novadesk import APP_NAME, __version__
 from novadesk.core.errors import install_excepthook
+from novadesk.utils import format_duration
 from novadesk.core.logging_setup import get_child
 from novadesk.core.paths import ensure_dirs, asset_path
 from novadesk.core.settings import Settings
@@ -20,6 +21,7 @@ from novadesk.services.tray import TrayService
 from novadesk.ui import theme
 from novadesk.ui.ai_page import AIPage
 from novadesk.ui.control_page import ControlPage
+from novadesk.ui.home_page import HomePage
 from novadesk.ui.main_panel import MainPanel
 from novadesk.ui.media_page import MediaPage
 from novadesk.ui.notes_page import NotesPage
@@ -83,8 +85,17 @@ class NovaDeskApp:
             self.settings,
             settings_requested=self.open_settings,
         )
+        placeholder = self.panel.stack.widget(0)
+        self.panel.stack.removeWidget(placeholder)
+        placeholder.deleteLater()
+        self.pages["home"] = HomePage(self.panel.show_page)
+        self.panel.stack.insertWidget(0, self.pages["home"])
+        self.panel.stack.setCurrentIndex(0)
         self.panel.hover_expand = self.settings.get("ui.hover_expand", True)
         self.panel.collapse_on_leave = self.settings.get("ui.collapse_on_leave", True)
+        self.panel.notch_eyes = self.settings.get("ui.notch_eyes", True)
+        self.panel.notch_opacity = self.settings.get("ui.notch_opacity", 100)
+        self.panel._apply_notch_style()
         self.tray = TrayService(self.panel, settings_action=self.open_settings)
         self._notify = self.tray.notify
 
@@ -92,6 +103,13 @@ class NovaDeskApp:
         if not self.settings.get("general.start_compact", True):
             self.panel.expand()
         self.panel.show_animated()
+
+        self.timer_engine.tick.connect(
+            lambda remaining: self.panel.set_activity("⏱ " + format_duration(remaining))
+        )
+        self.timer_engine.state_changed.connect(
+            lambda state: self.panel.set_activity(None) if state == "idle" else None
+        )
 
         self.hotkeys = GlobalHotkeyManager()
         self.hotkeys.pressed.connect(self._on_hotkey)
@@ -149,6 +167,9 @@ class NovaDeskApp:
     def on_ui_changed(self):
         self.panel.hover_expand = self.settings.get("ui.hover_expand", True)
         self.panel.collapse_on_leave = self.settings.get("ui.collapse_on_leave", True)
+        self.panel.notch_eyes = self.settings.get("ui.notch_eyes", True)
+        self.panel.notch_opacity = self.settings.get("ui.notch_opacity", 100)
+        self.panel._apply_notch_style()
 
     def run(self):
         log.info("NOVA DESK %s demarre.", __version__)
