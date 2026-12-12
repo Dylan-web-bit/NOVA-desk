@@ -20,6 +20,13 @@ QSS = """
 * { color: #FFFFFF; font-family: 'Segoe UI', sans-serif; }
 #HeaderTitle { font-size: 14px; font-weight: 700; }
 #Muted { color: #8E8E93; font-size: 11px; }
+#MonoClock { font-family: 'Consolas', 'JetBrains Mono', monospace;
+    font-size: 26px; font-weight: 700; }
+#MonoVal, #MonoMuted { font-family: 'Consolas', 'JetBrains Mono', monospace;
+    font-size: 11px; }
+#MonoMuted { color: #8E8E93; }
+#MonoBig { font-size: 19px; font-weight: 700; }
+#AccentSmall { color: #38E8B0; font-size: 11px; font-weight: 600; }
 #BigClock { font-size: 34px; font-weight: 700; }
 #Card {
     background: #141418;
@@ -52,12 +59,42 @@ QPushButton#Accent:hover { background: #5df0c4; }
 QPushButton#Orange {
     background: #FF6B2B; color: #0A0A0C; font-weight: 700; border: none;
 }
+QPushButton#SoftBtn {
+    background: #1E1E26; color: #FFFFFF; border: 1px solid rgba(255,255,255,26);
+}
+QPushButton#SoftBtn:hover { background: #282832; }
+QPushButton#LinkBtn {
+    background: transparent; color: #8E8E93; border: none; font-size: 10px;
+}
+QPushButton#LinkBtn:hover { color: #FF6B2B; }
+QPushButton#Chip {
+    background: rgba(255,255,255,15); color: rgba(255,255,255,204);
+    border: none; font-size: 11px; padding: 3px 10px; border-radius: 8px;
+}
+QPushButton#Chip:hover { background: rgba(255,255,255,26); }
+QPushButton#MicPill {
+    background: #38E8B0; color: #0A0A0C; font-weight: 700;
+    border: none; border-radius: 12px; padding: 3px 12px; font-size: 11px;
+}
+QPushButton#MicPill:checked { background: #FF6B2B; color: #FFFFFF; }
+QPushButton#IconBtn {
+    background: transparent; color: #8E8E93; border: none; font-size: 12px;
+}
+QPushButton#IconBtn:hover { background: rgba(255,255,255,26); color: #FFFFFF; }
+QPushButton#IconBtn:checked { color: #FF6B2B; }
+QPushButton#SegBtn {
+    background: transparent; color: #8E8E93; border: 1px solid transparent;
+    font-size: 10px; padding: 1px 8px; border-radius: 6px;
+}
+QPushButton#SegBtn:checked {
+    border: 1px solid #FF6B2B; color: #FFFFFF; font-weight: 600;
+}
 QPushButton#Pin:checked, QPushButton#Toggle:checked {
     background: #FF6B2B; color: #0A0A0C; font-weight: 700; border: none;
 }
 QPushButton#PlayBtn {
-    background: #FFFFFF; color: #0A0A0C; font-size: 18px;
-    border: 2px solid #FFFFFF; border-radius: 24px; font-weight: 700;
+    background: #FFFFFF; color: #0A0A0C; font-size: 17px;
+    border: none; border-radius: 22px; font-weight: 700;
 }
 QPushButton#PlayBtn:hover { background: #e8fff8; }
 QProgressBar {
@@ -75,19 +112,21 @@ QListWidget::item:selected { background: #242429; }
 
 /* Dock : pilule sombre, icone active = cercle blanc plein a icone noire */
 #DockPill {
-    background: #141418;
-    border: 1px solid #242429;
-    border-radius: 24px;
+    background: #121216;
+    border: 1px solid #222228;
+    border-radius: 22px;
 }
 QPushButton#DockBtn {
     background: transparent; color: #8E8E93;
-    border: 1px solid #242429; border-radius: 19px;
-    font-size: 16px; padding: 0;
+    border: none; border-radius: 17px;
+    font-size: 14px; padding: 0;
 }
-QPushButton#DockBtn:hover { border-color: #8E8E93; }
+QPushButton#DockBtn:hover {
+    color: #FFFFFF; background: rgba(255,255,255,20);
+}
 QPushButton#DockBtn:checked {
     background: #FFFFFF; color: #0A0A0C;
-    border: 2px solid #FFFFFF; font-weight: 700;
+    font-weight: 700;
 }
 QScrollBar:vertical { width: 0px; }
 """

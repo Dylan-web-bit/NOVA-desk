@@ -70,6 +70,13 @@ class BudgetManager(QObject):
         self.save()
         self.changed.emit()
 
+    def reset_day(self):
+        """Reinitialise la journee : plus de transactions."""
+        self._check_day()
+        self.data["transactions"] = []
+        self.save()
+        self.changed.emit()
+
     def add_income(self, amount, label="Entree d'argent"):
         """Ajoute une entree : le solde monte."""
         self._check_day()

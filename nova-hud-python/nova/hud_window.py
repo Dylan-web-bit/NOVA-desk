@@ -23,11 +23,12 @@ from nova.theme import ACCENT, BG, BORDER, QSS
 from nova.voice import MicLevelWorker
 from nova.win_tools import GlobalHotkey, MediaWorker, StatsWorker, WeatherWorker
 
-COMPACT = (150, 38)      # encoche fermee
-EXPANDED = (720, 340)    # tiroir ouvert
-RADIUS = 28              # coins inferieurs de l'encoche (26..32)
-PANEL_RADIUS = 28        # coins du tiroir ouvert
-EDGE = QColor(56, 232, 176, 64)   # bordure rgba(56,232,176,0.25)
+COMPACT = (148, 38)      # encoche fermee
+EXPANDED = (700, 348)    # tiroir ouvert
+RADIUS = 20              # coins inferieurs de l'encoche
+PANEL_RADIUS = 26        # coins du tiroir ouvert
+EDGE = QColor(56, 232, 176, 56)        # bordure rgba(56,232,176,0.22)
+EDGE_EXPANDED = QColor(255, 255, 255, 31)  # bordure rgba(255,255,255,0.12)
 
 
 # ------------------------------------------------------------
@@ -135,7 +136,7 @@ class HudWindow(QWidget):
 
         # ---------- animation ----------
         self._anim = QPropertyAnimation(self, b"geometry")
-        self._anim.setDuration(280)
+        self._anim.setDuration(450)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.finished.connect(self._on_anim_done)
         self._collapse_timer = QTimer(self)
@@ -162,7 +163,7 @@ class HudWindow(QWidget):
             path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
                                 PANEL_RADIUS, PANEL_RADIUS)
             p.fillPath(path, QColor(BG))
-            p.setPen(EDGE)
+            p.setPen(EDGE_EXPANDED)
             p.drawPath(path)
         else:
             # halo cyan/gris discret autour de l'encoche
@@ -246,7 +247,6 @@ class HudWindow(QWidget):
         else:
             self._mic.wake()
         self.pill_eyes.resume()
-        self.drawer.head_eyes.resume()
         self.drawer.voice_tab.wave.resume()
         self._maybe_fetch_weather()
 
@@ -260,7 +260,6 @@ class HudWindow(QWidget):
             self._retired.append(self._mic)
             self._mic = None
         self.pill_eyes.pause()
-        self.drawer.head_eyes.pause()
         self.drawer.voice_tab.wave.pause()
 
     def _retire_stats(self):
@@ -278,24 +277,14 @@ class HudWindow(QWidget):
     # ---------------- donnees temps reel ----------------
     def _on_stats(self, data):
         self.drawer.perf_tab.update_stats(data)
-        bat = data.get("battery")
-        lbl = self.drawer.battery_lbl
-        if bat is None:
-            lbl.setText("")
-            return
-        plug = " sur secteur" if data.get("plugged") else ""
-        lbl.setText("{:.0f}%{}".format(bat, plug))
-        lbl.setObjectName("BatteryGreen" if bat >= 20 else "BatteryOrange")
-        lbl.setStyleSheet("")
+        self.drawer.set_battery(data)
 
     def _on_level(self, level):
         self.pill_eyes.set_level(level)
-        self.drawer.head_eyes.set_level(level)
         self.drawer.voice_tab.set_level(level)
 
     def _set_listening(self, on):
         self.pill_eyes.set_active(on)
-        self.drawer.head_eyes.set_active(on)
 
     # ---------------- meteo ----------------
     def _maybe_fetch_weather(self):
@@ -311,6 +300,7 @@ class HudWindow(QWidget):
     def _on_weather(self, data):
         self._weather_city = data.get("city")
         self.drawer.home_tab.update_weather(data)
+        self.drawer.voice_tab.set_weather(data)
 
     def _weather_failed(self, message):
         self.drawer.home_tab.weather_failed(message)
@@ -356,6 +346,7 @@ class HudWindow(QWidget):
     def _pill_menu(self, pos):
         menu = QMenu(self)
         menu.addAction("Ouvrir NOVA", self.expand)
+        menu.addAction("Parametres (ville, devise)", self._open_settings)
         menu.addSeparator()
         menu.addAction("Quitter", self._shutdown_quit)
         menu.exec_(self.pill.mapToGlobal(pos))

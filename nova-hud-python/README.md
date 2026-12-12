@@ -1,10 +1,10 @@
 # NOVA HUD (Python / PySide6)
 
 Encoche "Dynamic Island" pour Windows 10 / 11, inspiree de Vayli :
-une petite encoche noire **150 x 38** collee en haut au centre de l'ecran
+une petite encoche noire **148 x 38** collee en haut au centre de l'ecran
 avec deux **yeux felins** vert/cyan qui clignent et pulsent avec ta voix.
 Au survol (ou **Ctrl + Espace**), elle s'ouvre en animation vers un
-tiroir **720 x 340** avec 6 onglets.
+tiroir **700 x 348** avec 6 onglets.
 
 ## Installation (Windows, PowerShell)
 
@@ -32,8 +32,7 @@ nova-hud-python/
     ├── voice.py           → dictation fr-FR, onde sonore, commandes, micro auto-off apres 120 s
     ├── drawer.py          → tiroir 680x310 : header + 6 onglets + dock d'icones
     ├── budget_manager.py  → budget du jour, JSON local, reset auto a minuit
-    ├── win_tools.py       → SMTC winrt, touches medias, psutil, Open-Meteo, hotkey global
-    └── widgets_extra.py   → Sparkline (courbes CPU/RAM)
+        └── win_tools.py       → SMTC winrt, touches medias, psutil, Open-Meteo, hotkey global
 ```
 
 ## Palette
@@ -51,9 +50,9 @@ nova-hud-python/
 
 1. **Home & Meteo** : horloge grand format, date, meteo Open-Meteo
    (gratuite, **sans cle API**), min/max, ville configurable dans Parametres.
-2. **Performance PC** : CPU %, RAM en Go utilises/total, disque, temperature
-   (si capteur accessible), courbes temps reel, bouton **Jeu / Performance**
-   (libere la memoire de travail).
+2. **Performance PC** : jauges CPU (degrade cyan), RAM (degrade orange),
+   GPU/Disque (violet), interrupteur **Mode Jeu (Zero Lag)** et bouton
+   **Liberer la memoire cache**.
 3. **Multimedia** : titre/artiste reels du lecteur Windows actif via
    **SMTC (winrt)**, Precedent / Lecture-Pause / Suivant, volume.
 4. **Budget** : budget du jour / entree d'argent, champ depense, courbe

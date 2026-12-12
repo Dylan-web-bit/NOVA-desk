@@ -108,16 +108,20 @@ class EyesWidget(QWidget):
             col.setBlue(min(255, int(col.blue() * brightness)))
 
             grad = QRadialGradient(QPointF(cx + offset, cy), max(eye_w, eh))
-            grad.setColorAt(0.0, QColor(235, 255, 248, 235))
-            grad.setColorAt(0.4, col)
-            grad.setColorAt(1.0, QColor(10, 90, 70, int(150 + 100 * self._pulse)))
+            grad.setColorAt(0.0, QColor(167, 255, 235, 240))   # a7ffeb
+            grad.setColorAt(0.55, col)                          # 38E8B0
+            grad.setColorAt(1.0, QColor(11, 94, 70, int(150 + 100 * self._pulse)))
             p.setPen(Qt.NoPen)
             p.setBrush(grad)
-            p.drawEllipse(QPointF(cx + offset, cy), eye_w / 2, eh / 2)
-
-            # pupille : fente verticale (feline)
+            # inclinaison feline : oeil gauche +8 deg, droit -8 deg
+            p.save()
+            p.translate(cx + offset, cy)
+            p.rotate(8 if cx < w / 2 else -8)
+            p.drawEllipse(QPointF(0, 0), eye_w / 2, eh / 2)
+            # pupille : fente verticale sombre (feline)
             if self._blink > 0.35:
-                p.setBrush(QColor("#03110c"))
-                p.drawEllipse(QPointF(cx + offset * 1.4, cy),
-                              eye_w * 0.09, eh * 0.44)
+                p.setBrush(QColor("#03140f"))
+                p.drawEllipse(QPointF(offset * 0.6, 0),
+                              eye_w * 0.08, eh * 0.42)
+            p.restore()
         p.end()
