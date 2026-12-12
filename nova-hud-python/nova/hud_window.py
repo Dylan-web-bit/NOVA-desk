@@ -1,21 +1,25 @@
 # ============================================================
 # NOVA HUD - hud_window.py
-# Fenetre principale, maquette "retro noir & bleu" :
-# - Encoche fermee : 56x24 collee au bord haut, fond #05070C,
-#   bordure #1E3A5F (survol #38BDF8), coins bas 10px
-# - Tiroir ouvert : carte flottante 680x390, coins 24px,
-#   fond #0A0A0C, bordure #242429, grande ombre (decollee du
-#   bord haut, comme la maquette)
-# - Animation 200 ms OutCubic, repli auto 0,2s apres sortie
-#   souris, Ctrl+Espace global, Epingler, parametres.
+# Fenetre principale, maquette "Desktop Island" :
+# - Encoche fermee : 82x28 collee au bord haut, fond #0A0A0C,
+#   bordure rgba(56,189,248,0.28) (survol #38BDF8 + glow),
+#   coins inferieurs 14px seulement (haut carres)
+# - Tiroir ouvert : 620x292 COLLE au bord haut (pas de gap),
+#   coins inferieurs 18px, bordure rgba(255,255,255,0.14),
+#   ombre douce sous le panneau
+# - Ouverture AU CLIC (le survol ne fait que arreter le repli),
+#   animation 240 ms cubic-bezier(0.22,1,0.36,1) (OutCubic),
+#   repli auto 0,2s apres sortie souris, Ctrl+Espace global
+#   (deplie ou replie + des-epingle), Epingler, parametres.
 # - Encoche reduite = TOUT en pause : 0 % CPU en jeu.
 # ============================================================
 import json
 import os
 
-from PySide6.QtCore import (QEasingCurve, QPropertyAnimation, QRect, QRectF,
-                            Qt, QTimer)
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient
+from PySide6.QtCore import (QEasingCurve, QEvent, QPropertyAnimation, QRect,
+                            QRectF, Qt, QTimer)
+from PySide6.QtGui import (QColor, QLinearGradient, QPainter, QPainterPath,
+                           QPen, QRadialGradient)
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
                                QDialogButtonBox, QFormLayout, QLineEdit,
                                QMenu, QVBoxLayout, QWidget)
@@ -23,19 +27,18 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
 from nova.budget_manager import BudgetManager
 from nova.drawer import Drawer
 from nova.eyes_widget import EyesWidget
-from nova.theme import BG, NOTCH_BG, QSS
+from nova.theme import BG, QSS
 from nova.voice import MicLevelWorker
 from nova.win_tools import GlobalHotkey, MediaWorker, StatsWorker, WeatherWorker
 
-COMPACT = (56, 24)       # encoche fermee (maquette : min-w 54, h 24)
-CARD_SIZE = (680, 390)   # carte flottante (maquette : max-w 680)
-EXPANDED = (688, 404)    # fenetre = carte + marge d'ombre
-RADIUS = 10              # coins inferieurs de l'encoche
-PANEL_RADIUS = 24        # coins de la carte flottante
-TOP_GAP = 8              # la carte ouverte "flotte" sous le bord haut
-NOTCH_EDGE = QColor("#1E3A5F")
+COMPACT = (82, 28)        # encoche fermee (maquette : width 82, height 28)
+PANEL_SIZE = (620, 292)   # tiroir ouvert colle au bord haut
+EXPANDED = (620, 300)     # fenetre = tiroir + 8px d'ombre en bas
+RADIUS = 14               # coins inferieurs de l'encoche
+PANEL_RADIUS = 18         # coins inferieurs du tiroir
+NOTCH_EDGE = QColor(56, 189, 248, 71)      # rgba(56,189,248,0.28)
 NOTCH_EDGE_HOVER = QColor("#38BDF8")
-PANEL_EDGE = QColor("#242429")
+PANEL_EDGE = QColor(255, 255, 255, 36)     # rgba(255,255,255,0.14)
 
 
 # ------------------------------------------------------------
@@ -59,8 +62,13 @@ def load_settings():
             data = json.load(fh)
     except (OSError, ValueError):
         data = {}
+    currency = str(data.get("currency") or "Ar")
+    if currency in ("\\u20ac", "$"):
+        currency = "EUR" if currency == "\\u20ac" else "USD"
+    if currency not in ("Ar", "USD", "EUR"):
+        currency = "Ar"
     return {"city": str(data.get("city") or "Antananarivo"),
-            "currency": str(data.get("currency") or "Ar")}
+            "currency": currency}
 
 
 def save_settings(settings):
@@ -72,7 +80,7 @@ def save_settings(settings):
 
 
 class SettingsDialog(QDialog):
-    """Ville meteo + devise du budget."""
+    """Ville meteo + devise par defaut du budget."""
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -82,9 +90,8 @@ class SettingsDialog(QDialog):
         self.city_edit = QLineEdit(settings["city"])
         form.addRow("Ville meteo", self.city_edit)
         self.currency_box = QComboBox()
-        self.currency_box.addItems(["Ar", "\u20ac", "$"])
-        if settings["currency"] in ("Ar", "\u20ac", "$"):
-            self.currency_box.setCurrentText(settings["currency"])
+        self.currency_box.addItems(["Ar", "USD", "EUR"])
+        self.currency_box.setCurrentText(settings["currency"])
         form.addRow("Devise", self.currency_box)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
@@ -115,7 +122,6 @@ class HudWindow(QWidget):
         self.expanded = False
         self._pinned = False
         self._weather_city = None
-        self._city_buttons = None
 
         # ---------- logique + tiroir ----------
         self.budget = BudgetManager()
@@ -126,17 +132,18 @@ class HudWindow(QWidget):
         self.pill = QWidget(self)
         self.pill.setObjectName("Pill")
         self.pill.setFixedSize(*COMPACT)
+        self.pill.setCursor(Qt.PointingHandCursor)
+        self.pill.setToolTip("NOVA - clic ou Ctrl+Espace")
         pill_lay = QVBoxLayout(self.pill)
         pill_lay.setContentsMargins(0, 1, 0, 0)
-        self.pill_eyes = EyesWidget(30, 14)
-        self.pill_eyes.setToolTip("NOVA - survol ou Ctrl+Espace")
+        self.pill_eyes = EyesWidget(40, 13)
         pill_lay.addWidget(self.pill_eyes, 0, Qt.AlignCenter)
-        self.pill.setCursor(Qt.PointingHandCursor)
         self.pill.setContextMenuPolicy(Qt.CustomContextMenu)
         self.pill.customContextMenuRequested.connect(self._pill_menu)
+        self.pill.installEventFilter(self)
 
         self.drawer = Drawer(self.budget, self._media, self)
-        self.drawer.setGeometry(0, 0, *CARD_SIZE)
+        self.drawer.setGeometry(0, 0, *PANEL_SIZE)
         self.drawer.hide()
         self.drawer.pin_changed.connect(self._set_pin)
         self.drawer.listening_changed.connect(self._set_listening)
@@ -145,7 +152,7 @@ class HudWindow(QWidget):
 
         # ---------- animation ----------
         self._anim = QPropertyAnimation(self, b"geometry")
-        self._anim.setDuration(200)
+        self._anim.setDuration(240)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.finished.connect(self._on_anim_done)
         self._collapse_timer = QTimer(self)
@@ -162,38 +169,32 @@ class HudWindow(QWidget):
         self._retired = []
         self.hotkey = GlobalHotkey(self, self.toggle)
 
+    # ---------------- clic sur l'encoche ----------------
+    def eventFilter(self, obj, event):
+        if obj is self.pill and event.type() == QEvent.MouseButtonRelease \
+                and event.button() == Qt.LeftButton:
+            self.expand()
+            return True
+        return super().eventFilter(obj, event)
+
     # ---------------- peinture ----------------
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         rect = self.rect()
         if self.expanded:
-            # grande ombre noire de la maquette (0 24px 70px)
-            f = QRectF(rect)
-            card = QRectF(0.5, 0.5, CARD_SIZE[0] - 1, CARD_SIZE[1] - 1)
-            shadow = card.adjusted(4, 8, 4, 12)
-            path_shadow = QPainterPath()
-            path_shadow.addRoundedRect(shadow, PANEL_RADIUS + 4,
-                                       PANEL_RADIUS + 4)
-            p.fillPath(path_shadow, QColor(0, 0, 0, 150))
-            # carte principale, coins arrondis sur les 4 angles
-            path = QPainterPath()
-            path.addRoundedRect(card, PANEL_RADIUS, PANEL_RADIUS)
-            p.fillPath(path, QColor(BG))
-            p.setPen(PANEL_EDGE)
-            p.drawPath(path)
-        else:
-            # halo bleu discret autour de l'encoche
-            grad = QRadialGradient(rect.center().x(), rect.center().y(),
-                                   rect.width())
-            grad.setColorAt(0.0, QColor(56, 189, 248, 70))
-            grad.setColorAt(0.55, QColor(56, 189, 248, 18))
+            panel_w, panel_h = PANEL_SIZE
+            # ombre douce sous le panneau (0 12px 36px noir)
+            strip = QRectF((panel_w - 120) / 2.0, panel_h - 2, 120, 9)
+            grad = QLinearGradient(strip.left(), strip.top(),
+                                   strip.left(), strip.bottom())
+            grad.setColorAt(0.0, QColor(0, 0, 0, 150))
             grad.setColorAt(1.0, QColor(0, 0, 0, 0))
-            p.fillRect(rect, grad)
-            # encoche noire : coins inferieurs arrondis seulement
+            p.fillRect(strip, grad)
+            # panneau : coins INFERIEURS arrondis seulement, haut carre
             path = QPainterPath()
-            r = RADIUS
-            f = QRectF(rect).adjusted(3, 0, -3, -1)
+            f = QRectF(0.5, 0.0, panel_w - 1, panel_h - 1)
+            r = PANEL_RADIUS
             path.moveTo(f.left(), f.top())
             path.lineTo(f.right(), f.top())
             path.lineTo(f.right(), f.bottom() - r)
@@ -201,8 +202,31 @@ class HudWindow(QWidget):
             path.lineTo(f.left() + r, f.bottom())
             path.quadTo(f.left(), f.bottom(), f.left(), f.bottom() - r)
             path.closeSubpath()
-            p.fillPath(path, QColor(NOTCH_BG))
-            p.setPen(NOTCH_EDGE)
+            p.fillPath(path, QColor(BG))
+            p.setPen(QPen(PANEL_EDGE, 1))
+            p.drawPath(path)
+        else:
+            # halo bleu discret autour de l'encoche
+            hover = self.pill.underMouse()
+            grad = QRadialGradient(rect.center().x(), rect.center().y(),
+                                   rect.width())
+            grad.setColorAt(0.0, QColor(56, 189, 248, 100 if hover else 70))
+            grad.setColorAt(0.55, QColor(56, 189, 248, 26 if hover else 18))
+            grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+            p.fillRect(rect, grad)
+            # encoche noire : coins inferieurs arrondis seulement
+            path = QPainterPath()
+            r = RADIUS
+            f = QRectF(3.5, 0.0, rect.width() - 7, rect.height() - 1.5)
+            path.moveTo(f.left(), f.top())
+            path.lineTo(f.right(), f.top())
+            path.lineTo(f.right(), f.bottom() - r)
+            path.quadTo(f.right(), f.bottom(), f.right() - r, f.bottom())
+            path.lineTo(f.left() + r, f.bottom())
+            path.quadTo(f.left(), f.bottom(), f.left(), f.bottom() - r)
+            path.closeSubpath()
+            p.fillPath(path, QColor(BG))
+            p.setPen(QPen(NOTCH_EDGE_HOVER if hover else NOTCH_EDGE, 1))
             p.drawPath(path)
         p.end()
 
@@ -210,11 +234,7 @@ class HudWindow(QWidget):
     def _target_rect(self, size):
         screen = self.screen() or QApplication.primaryScreen()
         area = screen.availableGeometry()
-        if size is COMPACT:
-            y = area.y()
-        else:
-            y = area.y() + TOP_GAP
-        return QRect(area.x() + (area.width() - size[0]) // 2, y,
+        return QRect(area.x() + (area.width() - size[0]) // 2, area.y(),
                      size[0], size[1])
 
     # ---------------- double etat ----------------
@@ -253,7 +273,7 @@ class HudWindow(QWidget):
     def _on_anim_done(self):
         self.setFixedSize(*(EXPANDED if self.expanded else COMPACT))
         if self.expanded:
-            self.drawer.setGeometry(0, 0, *CARD_SIZE)
+            self.drawer.setGeometry(0, 0, *PANEL_SIZE)
 
     # ---------------- vie / pause des workers ----------------
     def _start_live(self):
@@ -353,13 +373,15 @@ class HudWindow(QWidget):
 
     # ---------------- evenements souris / clavier ----------------
     def enterEvent(self, event):
-        if not self.expanded:
-            self.expand()
+        # le survol n'OUVRE pas : il annule seulement le repli auto
+        self._collapse_timer.stop()
+        self.update()
         super().enterEvent(event)
 
     def leaveEvent(self, event):
         if self.expanded and not self._pinned:
             self._collapse_timer.start(200)
+        self.update()
         super().leaveEvent(event)
 
     def _auto_collapse(self):
@@ -388,10 +410,17 @@ class HudWindow(QWidget):
     def _shutdown_quit(self):
         self._stop_live()
         for worker in list(self._retired):
-            worker.wait(2000)
+            try:
+                worker.wait(2000)
+            except RuntimeError:
+                pass
+        self._retired = []
         if self._media is not None:
             self._media.stop()
-            self._media.wait(2000)
+            try:
+                self._media.wait(2000)
+            except RuntimeError:
+                pass
         QApplication.instance().quit()
 
     # ---------------- parametres ----------------
@@ -401,6 +430,7 @@ class HudWindow(QWidget):
             self.settings = dialog.values()
             save_settings(self.settings)
             self.budget.set_currency(self.settings["currency"])
+            self.drawer.budget_tab.refresh()
             self.invalidate_weather()
             if self.expanded:
                 self._maybe_fetch_weather()

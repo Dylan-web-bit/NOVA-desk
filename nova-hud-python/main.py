@@ -1,8 +1,9 @@
 # ============================================================
 # NOVA HUD - main.py (point d'entree)
-# Encoche retro noir & bleu (yeux bleus clignants) collee en
-# haut au centre de l'ecran ; au survol / Ctrl+Espace elle
-# s'ouvre en carte flottante 680px a 6 onglets.
+# "Desktop Island" : encoche 82x28 (yeux bleus neon clignants)
+# collee en haut au centre de l'ecran ; AU CLIC ou Ctrl+Espace
+# elle s'ouvre en tiroir 620x292 colle au bord haut, avec
+# 6 onglets (Home, Systeme, Media, Budget, Etagere, NOVA).
 # Lancement : python main.py
 # ============================================================
 import sys

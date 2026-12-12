@@ -222,52 +222,66 @@ class MicLevelWorker(QThread):
 
 
 class WaveWidget(QWidget):
-    """Ode sonore cyan/emeraude : barres reactives, 30 FPS."""
+    """Onde sonore de la maquette Desktop Island :
+    38 barres de 2,5px, degrade vertical #38BDF8 -> #38E8B0
+    par barre, amplitude = sin(phase + i*0.35) * distance au
+    centre * h*0.75 + 3 ; phase += 0.14 a chaque frame (30 FPS).
+    Micro coupe = barres plates de 3px."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumHeight(52)
-        self._levels = []
+        self.setMinimumHeight(36)
+        self._level = 0.0
         self._phase = 0.0
+        self._mic_active = True
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
 
+    # ---------------- API ----------------
     def pause(self):
         self._timer.stop()
 
     def resume(self):
-        self._timer.start(33)
+        if not self._timer.isActive():
+            self._timer.start(33)
 
     def set_level(self, level):
-        self._levels.append(level)
-        if len(self._levels) > 36:
-            self._levels = self._levels[-36:]
+        self._level = max(0.0, min(1.0, float(level)))
 
+    def set_rest_style(self, mic_active=True):
+        self._mic_active = bool(mic_active)
+
+    # ---------------- rendu ----------------
     def _tick(self):
-        import math
-        self._phase += 0.3
-        if not self._levels or max(self._levels) < 0.02:
-            # onde de repos discrete
-            base = 0.06 + 0.04 * math.sin(self._phase)
-            self._levels.append(max(0.0, base))
-            if len(self._levels) > 36:
-                self._levels = self._levels[-36:]
+        self._phase += 0.14
         self.update()
 
     def paintEvent(self, event):
+        import math
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        bars = 34
-        bw = w / bars
+        p.fillRect(0, 0, w, h, QColor(0, 0, 0, 0))
+        bars = 38
+        bar_width = 2.5
+        if w > bars * bar_width:
+            gap = (w - bars * bar_width) / (bars + 1.0)
+        else:
+            gap = 0.5
         p.setPen(Qt.NoPen)
-        levels = list(self._levels)[-bars:]
         for i in range(bars):
-            lvl = levels[i] if i < len(levels) else 0.0
-            amp = max(0.12, min(1.0, lvl * 1.6))
-            bh = max(3.0, amp * (h - 4))
-            p.setBrush(QColor("#38E8B0") if i % 5 == 0 else QColor("#38BDF8"))
-            p.drawRoundedRect(QRectF(i * bw + bw * 0.3, (h - bh) / 2,
-                                     max(3.0, bw * 0.4), bh), 4, 4)
+            dist_center = 1 - abs(i - bars / 2.0) / (bars / 2.0)
+            if self._mic_active:
+                amp = (math.sin(self._phase + i * 0.35) * 0.5 + 0.5)                     * dist_center * (h * 0.75) + 3
+            else:
+                amp = 3.0
+            amp = max(3.0, min(amp, h - 2))
+            x = gap + i * (bar_width + gap)
+            y = (h - amp) / 2.0
+            grad = QLinearGradient(0, y, 0, y + amp)
+            grad.setColorAt(0.0, QColor("#38BDF8"))
+            grad.setColorAt(1.0, QColor("#38E8B0"))
+            p.setBrush(grad)
+            p.drawRoundedRect(QRectF(x, y, bar_width, amp), 2, 2)
         p.end()
