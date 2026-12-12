@@ -1,0 +1,6 @@
+# NOVA - encoche flottante (PySide6)
+PySide6>=6.6
+psutil>=5.9
+sounddevice>=0.4.6
+numpy>=1.26
+SpeechRecognition>=3.10
