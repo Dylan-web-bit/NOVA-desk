@@ -140,9 +140,15 @@ class StatsWorker(QThread):
         while not self._stop:
             data = {"cpu": None, "ram_gb": None, "ram_total_gb": None,
                     "disk": None, "temp": None, "battery": None,
-                    "plugged": None}
+                    "plugged": None, "freq_ghz": None}
             try:
                 data["cpu"] = psutil.cpu_percent(interval=None)
+                try:
+                    freq = psutil.cpu_freq()
+                    if freq is not None and freq.current:
+                        data["freq_ghz"] = freq.current / 1000.0
+                except (AttributeError, OSError):
+                    pass
                 vm = psutil.virtual_memory()
                 data["ram_gb"] = vm.used / (1024 ** 3)
                 data["ram_total_gb"] = vm.total / (1024 ** 3)
@@ -308,7 +314,8 @@ class MediaWorker(QThread):
         import time
         manager = await MediaManager.request_async()
         while not self._stop:
-            info = {"title": None, "artist": None, "playing": None, "smtc": True}
+            info = {"title": None, "artist": None, "playing": None, "smtc": True,
+                    "position": None, "duration": None}
             try:
                 session = manager.get_current_session()
                 if session is not None:
@@ -317,6 +324,12 @@ class MediaWorker(QThread):
                     info["artist"] = props.artist
                     status = session.get_playback_info().playback_status
                     info["playing"] = int(status) == 4  # PLAYING
+                    try:
+                        timeline = session.get_timeline_properties()
+                        info["position"] = timeline.position.total_seconds()
+                        info["duration"] = timeline.end_time.total_seconds()
+                    except Exception:
+                        pass
             except Exception:
                 pass
             self.updated.emit(info)

@@ -1,10 +1,10 @@
 # NOVA HUD (Python / PySide6)
 
 Encoche "Dynamic Island" pour Windows 10 / 11, inspiree de Vayli :
-une petite encoche noire **140 x 36** collee en haut au centre de l'ecran
+une petite encoche noire **150 x 38** collee en haut au centre de l'ecran
 avec deux **yeux felins** vert/cyan qui clignent et pulsent avec ta voix.
 Au survol (ou **Ctrl + Espace**), elle s'ouvre en animation vers un
-tiroir **680 x 310** avec 6 onglets.
+tiroir **720 x 340** avec 6 onglets.
 
 ## Installation (Windows, PowerShell)
 

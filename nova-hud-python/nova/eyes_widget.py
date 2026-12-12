@@ -27,7 +27,7 @@ class EyesWidget(QWidget):
         self._target = 0.0
         self._blink = 1.0
         self._blink_start = 0.0
-        self._next_blink = time.time() + random.uniform(1.5, 4.0)
+        self._next_blink = time.time() + random.uniform(3.0, 5.0)
         self._phase = 0.0
         self._level = 0.0        # niveau micro instantane
 
@@ -63,7 +63,7 @@ class EyesWidget(QWidget):
         now = time.time()
         if now >= self._next_blink:
             self._blink_start = now
-            self._next_blink = now + random.uniform(2.0, 6.0)
+            self._next_blink = now + random.uniform(3.0, 5.0)
         t = (now - self._blink_start) / 0.22
         self._blink = 1.0 - math.sin(min(1.0, t) * math.pi) if t < 1.0 else 1.0
         self._phase += 0.15

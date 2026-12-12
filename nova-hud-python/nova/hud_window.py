@@ -23,10 +23,11 @@ from nova.theme import ACCENT, BG, BORDER, QSS
 from nova.voice import MicLevelWorker
 from nova.win_tools import GlobalHotkey, MediaWorker, StatsWorker, WeatherWorker
 
-COMPACT = (140, 36)      # encoche fermee
-EXPANDED = (680, 310)    # tiroir ouvert
-RADIUS = 18              # coins inferieurs de l'encoche
-PANEL_RADIUS = 20        # coins du tiroir ouvert
+COMPACT = (150, 38)      # encoche fermee
+EXPANDED = (720, 340)    # tiroir ouvert
+RADIUS = 28              # coins inferieurs de l'encoche (26..32)
+PANEL_RADIUS = 28        # coins du tiroir ouvert
+EDGE = QColor(56, 232, 176, 64)   # bordure rgba(56,232,176,0.25)
 
 
 # ------------------------------------------------------------
@@ -161,7 +162,7 @@ class HudWindow(QWidget):
             path.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
                                 PANEL_RADIUS, PANEL_RADIUS)
             p.fillPath(path, QColor(BG))
-            p.setPen(QColor(BORDER))
+            p.setPen(EDGE)
             p.drawPath(path)
         else:
             # halo cyan/gris discret autour de l'encoche
@@ -183,7 +184,7 @@ class HudWindow(QWidget):
             path.quadTo(f.left(), f.bottom(), f.left(), f.bottom() - r)
             path.closeSubpath()
             p.fillPath(path, QColor(BG))
-            p.setPen(QColor(BORDER))
+            p.setPen(EDGE)
             p.drawPath(path)
         p.end()
 
@@ -276,7 +277,6 @@ class HudWindow(QWidget):
 
     # ---------------- donnees temps reel ----------------
     def _on_stats(self, data):
-        self.drawer.home_tab.update_stats(data)
         self.drawer.perf_tab.update_stats(data)
         bat = data.get("battery")
         lbl = self.drawer.battery_lbl
@@ -357,8 +357,17 @@ class HudWindow(QWidget):
         menu = QMenu(self)
         menu.addAction("Ouvrir NOVA", self.expand)
         menu.addSeparator()
-        menu.addAction("Quitter", QApplication.instance().quit)
+        menu.addAction("Quitter", self._shutdown_quit)
         menu.exec_(self.pill.mapToGlobal(pos))
+
+    def _shutdown_quit(self):
+        self._stop_live()
+        for worker in list(self._retired):
+            worker.wait(2000)
+        if self._media is not None:
+            self._media.stop()
+            self._media.wait(2000)
+        QApplication.instance().quit()
 
     # ---------------- parametres ----------------
     def _open_settings(self):

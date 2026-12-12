@@ -14,6 +14,7 @@ TEXT = QColor("#FFFFFF")      # texte blanc
 MUTED = QColor("#8E8E93")     # icones/texte inactifs (gris clair)
 ACCENT = QColor("#38E8B0")    # neon cyan / emeraude
 ORANGE = QColor("#FF6B2B")    # interrupteurs actifs / alertes
+RED = QColor("#FF453A")       # baisse du solde budget
 
 QSS = """
 * { color: #FFFFFF; font-family: 'Segoe UI', sans-serif; }
@@ -51,9 +52,14 @@ QPushButton#Accent:hover { background: #5df0c4; }
 QPushButton#Orange {
     background: #FF6B2B; color: #0A0A0C; font-weight: 700; border: none;
 }
-QPushButton#Pin:checked {
+QPushButton#Pin:checked, QPushButton#Toggle:checked {
     background: #FF6B2B; color: #0A0A0C; font-weight: 700; border: none;
 }
+QPushButton#PlayBtn {
+    background: #FFFFFF; color: #0A0A0C; font-size: 18px;
+    border: 2px solid #FFFFFF; border-radius: 24px; font-weight: 700;
+}
+QPushButton#PlayBtn:hover { background: #e8fff8; }
 QProgressBar {
     background: #141418; border: 1px solid #242429;
     border-radius: 6px; height: 10px; text-align: center;
@@ -75,8 +81,8 @@ QListWidget::item:selected { background: #242429; }
 }
 QPushButton#DockBtn {
     background: transparent; color: #8E8E93;
-    border: 1px solid #242429; border-radius: 17px;
-    font-size: 15px; padding: 0;
+    border: 1px solid #242429; border-radius: 19px;
+    font-size: 16px; padding: 0;
 }
 QPushButton#DockBtn:hover { border-color: #8E8E93; }
 QPushButton#DockBtn:checked {
