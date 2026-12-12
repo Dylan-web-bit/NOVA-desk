@@ -10,7 +10,13 @@ tiroir **560×288 px** collé au bord supérieur, avec 6 modules.
 > bord `rgba(56,189,248,0.55)` (survol #38BDF8, glow 0.45→0.7), tiroir bord
 > `rgba(255,255,255,0.14)` coins bas 18px, cartes 13px, animation 240 ms.
 
-## Installation (Windows 10/11, Python 3.10+)
+## Lancement rapide (recommandé)
+
+Double-clique sur **`lancer.bat`** (à la racine du dépôt, à côté du dossier
+`nova-hud-python`) : il détecte le bon chemin, crée l'environnement virtuel,
+installe les dépendances au premier lancement puis démarre NOVA HUD.
+
+## Installation manuelle (Windows 10/11, Python 3.10+)
 
 ```powershell
 cd nova-hud-python
