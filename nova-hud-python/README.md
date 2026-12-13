@@ -117,6 +117,11 @@ sans Discord, sans modifier ton bot :
   **Le mode choisi est mémorisé** : si tu laisses SCÉNARIO, NOVA le
   reprend au prochain démarrage.
 
+**Diagnostic honnête** : si Ollama refuse une demande (400/404) même
+avec le bon nom de modèle, NOVA affiche maintenant **le vrai motif
+renvoyé par Ollama** dans la bulle de chat (ex. « model requires more
+system memory » = pas assez de RAM libre pour charger le modèle).
+
 **Auto-réparation du modèle** : si le nom du modèle dans `chloe.json`
 ne correspond pas exactement à ce qui est installé chez Ollama (mauvais
 tag de quantization, `:latest` au lieu de `:Q3_K_S`, etc.), NOVA le

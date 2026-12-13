@@ -384,6 +384,25 @@ class ChloeBrain(object):
         self._sauver_historique()
 
     # ---------------- génération ----------------
+    @staticmethod
+    def _erreur_ollama(e, statut):
+        """Erreur claire incluant le vrai motif renvoye par Ollama
+        (JSON {"error": ...} ou texte brut de la reponse)."""
+        detail = ""
+        resp = getattr(e, "response", None)
+        if resp is not None:
+            try:
+                detail = str(resp.json().get("error") or "")
+            except Exception:
+                detail = ""
+            if not detail:
+                detail = (getattr(resp, "text", "") or "").strip()
+        detail = detail.replace("\n", " ").strip()[:200]
+        if detail:
+            return RuntimeError("Ollama a refuse la demande ({}) : {}"
+                                .format(statut, detail))
+        return RuntimeError("Ollama a refuse la demande ({})".format(statut))
+
     def _chat(self, messages):
         if not requests:
             raise ConnectionError("Le module requests est absent")
@@ -395,10 +414,10 @@ class ChloeBrain(object):
                 raise
             avant = str(self.config.get("model") or "")
             if not self.resoudre_modele():
-                raise
+                raise self._erreur_ollama(e, statut)
             apres = str(self.config.get("model") or "")
             if apres.lower() == avant.lower():
-                raise
+                raise self._erreur_ollama(e, statut)
             return self._chat_brut(messages)
 
     def _chat_brut(self, messages):
