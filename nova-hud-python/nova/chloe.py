@@ -42,7 +42,9 @@ OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 280,
 # Modele garde en RAM en permanence : plus de delai de
 # chargement, meme au premier message apres le demarrage.
 # (comptez ~1.5-2 Go de RAM occupes par le modele)
-KEEP_ALIVE = "-1"
+# NOTE : nombre entier requis - Ollama rejette la chaine "-1"
+# (erreur Go 'time: missing unit in duration').
+KEEP_ALIVE = -1
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
