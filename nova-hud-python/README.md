@@ -117,6 +117,15 @@ sans Discord, sans modifier ton bot :
   **Le mode choisi est mémorisé** : si tu laisses SCÉNARIO, NOVA le
   reprend au prochain démarrage.
 
+**Auto-réparation du modèle** : si le nom du modèle dans `chloe.json`
+ne correspond pas exactement à ce qui est installé chez Ollama (mauvais
+tag de quantization, `:latest` au lieu de `:Q3_K_S`, etc.), NOVA le
+détecte et le répare toute seule : elle regarde la liste réelle des
+modèles installés (`/api/tags`), prend celui qui correspond à la même
+base de nom, corrige `chloe.json` et réessaie. L'onglet Étagère
+affiche alors **en marche · modèle réparé (nom-installé)** et le statut
+vert ne s'allume que si un modèle vraiment utilisable existe.
+
 Comportement :
 
 - Les **commandes PC** (budget, pause, suivant, précédent, CPU/RAM, météo)

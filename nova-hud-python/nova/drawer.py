@@ -1123,6 +1123,7 @@ class OllamaCheckWorker(QThread):
     def __init__(self, brain, parent=None):
         super().__init__(parent)
         self._brain = brain
+        self.corrected = False
 
     def run(self):
         from nova.chloe import requests
@@ -1143,15 +1144,16 @@ class OllamaCheckWorker(QThread):
                               "en marche \u00b7 configure le mod\u00e8le "
                               "(Importer BOT.py)", False)
             return
-        base = modele.split(":")[0].lower()
-        frag = base.rsplit("/", 1)[-1]
-        pret = any(
-            m.lower() == modele.lower()
-            or m.lower().startswith(base + ":")
-            or (frag and frag in m.lower())
-            for m in noms)
+        avant = str(self._brain.config.get("model") or "")
+        pret = self._brain.resoudre_modele(noms)
+        apres = str(self._brain.config.get("model") or "")
+        self.corrected = bool(pret and apres.lower() != avant.lower())
         if pret:
-            self.checked.emit(True, "en marche \u00b7 mod\u00e8le pr\u00eat", True)
+            msg = "en marche \u00b7 mod\u00e8le pr\u00eat"
+            if self.corrected:
+                msg = ("en marche \u00b7 mod\u00e8le r\u00e9par\u00e9 (" +
+                       apres[:40] + ")")
+            self.checked.emit(True, msg, True)
         else:
             self.checked.emit(True, "en marche \u00b7 mod\u00e8le ABSENT", False)
 
@@ -1429,6 +1431,9 @@ class ShelfTab(QWidget):
         self._pull_timer.start()
 
     def _on_ollama_checked(self, en_marche, message, modele_pret):
+        if getattr(self._ollama_worker, "corrected", False):
+            self._brain = ChloeBrain()
+            self.chloe_config_changed.emit()
         if modele_pret:
             self._pull_timer.stop()
             if not self._warm_lance:

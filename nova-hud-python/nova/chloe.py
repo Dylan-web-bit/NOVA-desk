@@ -319,6 +319,47 @@ class ChloeBrain(object):
         except Exception:
             return False
 
+    def _noms_modeles(self):
+        """Noms des modèles installés chez Ollama ([] si absent)."""
+        if not requests:
+            return []
+        host = str(self.config.get("host") or "").rstrip("/")
+        try:
+            r = requests.get(host + "/api/tags", timeout=2)
+            return [str(m.get("name") or "")
+                    for m in (r.json().get("models") or [])]
+        except Exception:
+            return []
+
+    def resoudre_modele(self, noms=None):
+        """Si le modèle configuré n'existe pas chez Ollama, le remplace
+        par le modèle installé le plus proche (même base de nom) et
+        sauvegarde chloe.json. True si un modèle utilisable est trouvé."""
+        if noms is None:
+            noms = self._noms_modeles()
+        noms = [n for n in noms if n]
+        if not noms:
+            return False
+        modele = str(self.config.get("model") or "")
+        if any(m.lower() == modele.lower() for m in noms):
+            return True
+        base = modele.split(":")[0].lower()
+        frag = base.rsplit("/", 1)[-1]
+        candidats = [m for m in noms
+                     if m.lower().startswith(base + ":")
+                     or m.lower() == base]
+        if not candidats and frag:
+            candidats = [m for m in noms if frag in m.lower()]
+        if not candidats:
+            return False
+        self.config["model"] = candidats[0]
+        try:
+            with open(_config_path(), "w", encoding="utf-8") as fh:
+                json.dump(self.config, fh, ensure_ascii=False, indent=2)
+        except OSError:
+            pass
+        return True
+
     # ---------------- historique ----------------
     def _charger_historique(self):
         try:
@@ -346,6 +387,21 @@ class ChloeBrain(object):
     def _chat(self, messages):
         if not requests:
             raise ConnectionError("Le module requests est absent")
+        try:
+            return self._chat_brut(messages)
+        except requests.HTTPError as e:
+            statut = getattr(getattr(e, "response", None), "status_code", None)
+            if statut not in (400, 404):
+                raise
+            avant = str(self.config.get("model") or "")
+            if not self.resoudre_modele():
+                raise
+            apres = str(self.config.get("model") or "")
+            if apres.lower() == avant.lower():
+                raise
+            return self._chat_brut(messages)
+
+    def _chat_brut(self, messages):
         host = str(self.config.get("host") or "").rstrip("/")
         r = requests.post(host + "/api/chat", json={
             "model": self.config["model"],
