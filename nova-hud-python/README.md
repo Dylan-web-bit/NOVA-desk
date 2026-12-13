@@ -63,12 +63,19 @@ Si PowerShell bloque l'activation du venv :
    clic gauche = détail d'un point, **clic droit sur 2 points = comparaison**
    (Augmentation/Diminution), badge En hausse / En baisse, Reset,
    sauvegarde JSON locale (reset auto chaque jour).
-4. **Étagère** — glisser-déposer (ou **+ Ajouter**), grille 3 colonnes,
-   clic = ouvrir, × = retirer, **Vider** — et en bas le raccourci
-   **OLLAMA (Chloé & Penny)** : bouton **Lancer Ollama** qui démarre le
-   serveur (`ollama serve`, sans fenêtre noire) puis vérifie tout seul que
-   ton modèle est bien là (statut **en marche · modèle prêt** en vert,
-   **modèle ABSENT** en orange si le modèle manque).
+4. **Étagère** — glisser-déposer (ou **+ Ajouter**), grille 3 colonnes :
+   **clic = sélectionner** (cadre bleu), **double-clic = ouvrir**, boutons
+   **Ouvrir** et **Supprimer la sélection** en bas pour agir sur les
+   fichiers cochés (le × retire un fichier isolé). Et en bas le bloc
+   **OLLAMA (Chloé & Penny)** :
+   - **Lancer Ollama** : démarre le serveur (`ollama serve`, sans fenêtre
+     noire) et vérifie que ton modèle est bien là
+     (**en marche · modèle prêt** en vert).
+   - **Importer BOT.py...** : choisis ton fichier `BOT.py` et les personas
+     de **Chloé (DM)** et **Penny (Scénario)** sont importés tout seuls
+     (plus besoin de commande `importer_chloe.py`).
+   - **Télécharger le modèle** : lance `ollama pull` en fond si le modèle
+     manque — le statut passe au vert tout seul quand c'est fini.
 5. **NOVA** — **interface épurée pour le chat** : juste les boutons
    **DM / SCÉNARIO** en haut, puis **tout l'espace pour les messages** :
    tes bulles à droite (bleues), les réponses de **Chloé / Penny** à gauche
@@ -88,6 +95,11 @@ sans Discord, sans modifier ton bot :
    utilise déjà le modèle, donc rien à télécharger.
 2. Importe une seule fois les personas depuis ton bot :
 
+   **Depuis NOVA (recommandé)** : onglet **Étagère** → bouton
+   **Importer BOT.py...** → choisis ton fichier `BOT.py`. C'est tout.
+
+   **En ligne de commande (équivalent)** :
+
    ```powershell
    cd nova-hud-python
    python importer_chloe.py "C:\chemin\vers\BOT.py"
@@ -97,11 +109,11 @@ sans Discord, sans modifier ton bot :
    `chloe_personas.json` (prompt DM Chloé, prompt scénario Penny, rappels
    et réponses de secours). **Tes prompts restent sur ton PC** — rien n'est
    copié dans ce dépôt.
-3. Relance NOVA : dans l'onglet **Étagère**, la ligne **OLLAMA (Chloé &
-   Penny)** affiche **en marche · modèle prêt** en vert quand tout est bon.
-   Dans l'onglet **NOVA**, boutons **DM / SCÉNARIO** pour choisir la persona
-   (Chloé = DM, Penny = scénario). Les préfixes du bot marchent :
-   `$ + = & !` en mode DM.
+3. Vérifie dans l'onglet **Étagère** : **en marche · modèle prêt** (vert)
+   et **Chloé : prête** (vert). Si le modèle est ABSENT, clique
+   **Télécharger le modèle**. Dans l'onglet **NOVA**, boutons
+   **DM / SCÉNARIO** pour choisir la persona (Chloé = DM, Penny =
+   scénario). Les préfixes du bot marchent : `$ + = & !` en mode DM.
 
 Comportement :
 

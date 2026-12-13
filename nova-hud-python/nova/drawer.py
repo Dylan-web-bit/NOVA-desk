@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
                                QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from nova.chloe import ChloeBrain, ChloeWorker, TtsWorker
+from nova.chloe import (ChloeBrain, ChloeWorker, TtsWorker, importer_depuis_bot)
 from nova.eyes_widget import NovaLogo
 from nova.win_tools import boost_ram
 
@@ -1137,9 +1137,17 @@ class OllamaCheckWorker(QThread):
         except Exception:
             self.checked.emit(False, "", False)
             return
-        base = modele.split(":")[0]
-        pret = bool(modele) and any(
-            m == modele or (base and m.startswith(base + ":"))
+        if not modele:
+            self.checked.emit(True,
+                              "en marche \u00b7 configure le mod\u00e8le "
+                              "(Importer BOT.py)", False)
+            return
+        base = modele.split(":")[0].lower()
+        frag = base.rsplit("/", 1)[-1]
+        pret = any(
+            m.lower() == modele.lower()
+            or m.lower().startswith(base + ":")
+            or (frag and frag in m.lower())
             for m in noms)
         if pret:
             self.checked.emit(True, "en marche \u00b7 mod\u00e8le pr\u00eat", True)
@@ -1148,9 +1156,12 @@ class OllamaCheckWorker(QThread):
 
 
 class ShelfTab(QWidget):
+    chloe_config_changed = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._files = []
+        self._selected = []
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -1189,16 +1200,20 @@ class ShelfTab(QWidget):
         zlay.addWidget(self.scroll)
 
         foot = QHBoxLayout()
-        hint = QLabel("Glissez-d\u00e9posez des fichiers ici")
+        hint = QLabel("Clic = s\u00e9lectionner \u00b7 double-clic = ouvrir")
         hint.setObjectName("Muted")
-        top_lbl = hint
         foot.addWidget(hint)
         foot.addStretch(1)
-        clear = QPushButton("Vider")
-        clear.setObjectName("LinkBtn")
-        clear.setCursor(Qt.PointingHandCursor)
-        clear.clicked.connect(self._clear)
-        foot.addWidget(clear)
+        self.open_sel_btn = QPushButton("Ouvrir")
+        self.open_sel_btn.setObjectName("LinkBtn")
+        self.open_sel_btn.setCursor(Qt.PointingHandCursor)
+        self.open_sel_btn.clicked.connect(self._open_selected)
+        foot.addWidget(self.open_sel_btn)
+        self.del_sel_btn = QPushButton("Supprimer la s\u00e9lection")
+        self.del_sel_btn.setObjectName("LinkBtn")
+        self.del_sel_btn.setCursor(Qt.PointingHandCursor)
+        self.del_sel_btn.clicked.connect(self._remove_selected)
+        foot.addWidget(self.del_sel_btn)
         zlay.addLayout(foot)
 
         zlay.addWidget(_hsep())
@@ -1221,7 +1236,35 @@ class ShelfTab(QWidget):
         ollama_row.addWidget(self.ollama_btn)
         zlay.addLayout(ollama_row)
 
+        chloe_row = QHBoxLayout()
+        chloe_row.setSpacing(6)
+        self.chloe_state_lbl = QLabel("Chlo\u00e9 : v\u00e9rification...")
+        self.chloe_state_lbl.setObjectName("Tiny")
+        chloe_row.addWidget(self.chloe_state_lbl)
+        chloe_row.addStretch(1)
+        self.btn_import = QPushButton("Importer BOT.py...")
+        self.btn_import.setObjectName("RoundBtn")
+        self.btn_import.setCursor(Qt.PointingHandCursor)
+        self.btn_import.setToolTip(
+            "Choisis ton fichier BOT.py : les personas de Chlo\u00e9 (DM) et "
+            "Penny (Sc\u00e9nario) sont import\u00e9s automatiquement")
+        self.btn_import.clicked.connect(self._importer_bot)
+        chloe_row.addWidget(self.btn_import)
+        self.btn_pull = QPushButton("T\u00e9l\u00e9charger le mod\u00e8le")
+        self.btn_pull.setObjectName("RoundBtn")
+        self.btn_pull.setCursor(Qt.PointingHandCursor)
+        self.btn_pull.setToolTip(
+            "Lance 'ollama pull' pour t\u00e9l\u00e9charger le mod\u00e8le de "
+            "Chlo\u00e9 / Penny (plusieurs minutes, sans fen\u00eatre noire)")
+        self.btn_pull.clicked.connect(self._pull_modele)
+        chloe_row.addWidget(self.btn_pull)
+        zlay.addLayout(chloe_row)
+
         self._ollama_worker = None
+        self._pull_timer = QTimer(self)
+        self._pull_timer.setInterval(8000)
+        self._pull_timer.timeout.connect(self._ollama_verifier)
+        self._brain = ChloeBrain()
         QTimer.singleShot(800, self._ollama_verifier)
 
         self.setAcceptDrops(True)
@@ -1272,10 +1315,6 @@ class ShelfTab(QWidget):
             self._files.pop(idx)
             self._render()
 
-    def _clear(self):
-        self._files = []
-        self._render()
-
     def _open(self, path):
         try:
             if sys.platform == "win32":
@@ -1287,6 +1326,26 @@ class ShelfTab(QWidget):
         except OSError:
             pass
 
+    # ---------------- selection de fichiers ----------------
+    def _toggle_select(self, path):
+        if path in self._selected:
+            self._selected.remove(path)
+        else:
+            self._selected.append(path)
+        self._render()
+
+    def _open_selected(self):
+        for p in list(self._selected):
+            self._open(p)
+
+    def _remove_selected(self):
+        if not self._selected:
+            return
+        self._files = [f for f in self._files
+                       if f["path"] not in self._selected]
+        self._selected = []
+        self._render()
+
     # ---------------- raccourci Ollama ----------------
     def _ollama_verifier(self):
         if self._ollama_worker is not None:
@@ -1296,7 +1355,80 @@ class ShelfTab(QWidget):
         self._ollama_worker.finished.connect(self._on_ollama_done)
         self._ollama_worker.start()
 
+    def _refresh_chloe_state(self):
+        if self._brain.disponible:
+            self.chloe_state_lbl.setText("Chlo\u00e9 : pr\u00eate")
+            self.chloe_state_lbl.setStyleSheet(
+                "color:#38E8B0; font-size:10px;")
+        elif not (self._brain.personas.get("dm_prompt")):
+            self.chloe_state_lbl.setText(
+                "Chlo\u00e9 : personas non import\u00e9es \u2014 clique "
+                "Importer BOT.py")
+            self.chloe_state_lbl.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
+        else:
+            self.chloe_state_lbl.setText(
+                "Chlo\u00e9 : mod\u00e8le manquant \u2014 clique "
+                "T\u00e9l\u00e9charger le mod\u00e8le")
+            self.chloe_state_lbl.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
+
+    def _importer_bot(self):
+        fichier, _ = QFileDialog.getOpenFileName(
+            self, "Choisir ton BOT.py", "", "Python (*.py)")
+        if not fichier:
+            return
+        try:
+            res = importer_depuis_bot(fichier)
+        except Exception as e:
+            self.chloe_state_lbl.setText(
+                "Import impossible : {}".format(str(e)[:60]))
+            self.chloe_state_lbl.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
+            return
+        self._brain = ChloeBrain()
+        self._refresh_chloe_state()
+        self.chloe_config_changed.emit()
+        self.chloe_state_lbl.setText(
+            "Chlo\u00e9 : import\u00e9 (mod\u00e8le {})".format(
+                res.get("model", "")[:40]))
+        self.chloe_state_lbl.setStyleSheet(
+            "color:#38E8B0; font-size:10px;")
+        self._ollama_verifier()
+
+    def _pull_modele(self):
+        modele = str(self._brain.config.get("model") or "")
+        if not modele:
+            self.chloe_state_lbl.setText(
+                "Pas de mod\u00e8le configur\u00e9 \u2014 clique Importer BOT.py")
+            self.chloe_state_lbl.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
+            return
+        exe = shutil.which("ollama")
+        if exe is None:
+            self.ollama_status.setText(
+                "Ollama non install\u00e9 \u2014 ollama.com/download")
+            return
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        try:
+            subprocess.Popen([exe, "pull", modele], creationflags=flags,
+                             stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError as e:
+            self.chloe_state_lbl.setText(
+                "t\u00e9l\u00e9chargement impossible : {}".format(str(e)[:60]))
+            return
+        self.chloe_state_lbl.setText(
+            "T\u00e9l\u00e9chargement du mod\u00e8le... (plusieurs minutes, "
+            "le statut passe au vert tout seul)")
+        self.chloe_state_lbl.setStyleSheet(
+            "color:#38BDF8; font-size:10px;")
+        self._pull_timer.start()
+
     def _on_ollama_checked(self, en_marche, message, modele_pret):
+        if modele_pret:
+            self._pull_timer.stop()
+        self._refresh_chloe_state()
         if not en_marche:
             self.ollama_status.setText("\u00e9teint \u2014 clique Lancer Ollama")
             self.ollama_status.setStyleSheet(
@@ -1383,8 +1515,14 @@ class ShelfTab(QWidget):
                 "QPushButton:hover { color:#FF6B6B; }")
             rm.clicked.connect(lambda _=False, i=idx: self._remove(i))
             rl.addWidget(rm)
-            row.mousePressEvent = (lambda event, p=f["path"]:
-                                   self._open(p))
+            if f["path"] in self._selected:
+                row.setStyleSheet(
+                    "QFrame { background:#0E2236;"
+                    " border:1px solid #38BDF8; border-radius:8px; }")
+            row.mouseReleaseEvent = (lambda event, p=f["path"]:
+                                     self._toggle_select(p))
+            row.mouseDoubleClickEvent = (lambda event, p=f["path"]:
+                                         self._open(p))
             r, c = divmod(idx, 3)
             self.grid.addWidget(row, r, c)
         for c in range(3):
@@ -1462,6 +1600,10 @@ class VoiceTab(QWidget):
             "\u00c9crire \u00e0 Chlo\u00e9 puis Entr\u00e9e...")
         self.input.returnPressed.connect(self._submit)
         cl.addWidget(self.input)
+
+    def reload_chloe(self):
+        """Relit la config apres un import de BOT.py."""
+        self.chloe = ChloeBrain()
 
     # ---------------- conversation (bulles) ----------------
     _BUBBLE_STYLES = {
@@ -1717,6 +1859,8 @@ class Drawer(QWidget):
         self.budget_tab = BudgetTab(budget)
         self.shelf_tab = ShelfTab()
         self.voice_tab = VoiceTab(self.budget_tab, media, self.home_tab)
+        self.shelf_tab.chloe_config_changed.connect(
+            self.voice_tab.reload_chloe)
         for tab in (self.home_tab, self.perf_tab, self.budget_tab,
                     self.shelf_tab, self.voice_tab):
             self.stack.addWidget(tab)
