@@ -7,7 +7,15 @@
 # (Home, Systeme, Media, Budget, Etagere, NOVA).
 # Lancement : python main.py
 # ============================================================
+import os
 import sys
+
+
+def _icon_path():
+    """assets/NOVA.ico, marche en dev comme dans le .exe PyInstaller."""
+    base = getattr(sys, "_MEIPASS",
+                   os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "assets", "NOVA.ico")
 
 
 def main():
@@ -22,6 +30,10 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("NOVA HUD")
+    icon_path = _icon_path()
+    if os.path.exists(icon_path):
+        from PySide6.QtGui import QIcon
+        app.setWindowIcon(QIcon(icon_path))
     app.setQuitOnLastWindowClosed(False)
     win = HudWindow()
     win.show()

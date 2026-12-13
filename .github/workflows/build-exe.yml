@@ -37,6 +37,7 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed
           --name "NOVA-Desk"
           --icon "assets\NOVA.ico"
+          --add-data "assets\NOVA.ico;assets"
           --collect-all speech_recognition
           --collect-all sounddevice
           --collect-data tzdata

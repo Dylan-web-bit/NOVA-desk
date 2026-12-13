@@ -23,6 +23,7 @@ echo === 3/4 : compilation PyInstaller (2 a 5 minutes) ===
 cd /d "%HERE%nova-hud-python"
 pyinstaller --noconfirm --clean --onefile --windowed --name "NOVA-Desk" ^
   --icon "assets\NOVA.ico" ^
+  --add-data "assets\NOVA.ico;assets" ^
   --collect-all speech_recognition ^
   --collect-all sounddevice ^
   --collect-data tzdata ^
