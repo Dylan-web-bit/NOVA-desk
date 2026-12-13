@@ -136,6 +136,26 @@ nova-hud-python/
     └── win_tools.py       → psutil, SMTC/média, météo Open-Meteo, hotkey
 ```
 
+## Créer le fichier .exe (NOVA-Desk.exe)
+
+**Façon 1 (recommandée, rien à installer) — GitHub le compile pour toi :**
+
+1. Va sur **[Actions du dépôt](https://github.com/Dylan-web-bit/NOVA-desk/actions)**.
+2. Clique sur le workflow **« Build Windows EXE »** dans la liste de gauche.
+3. Clique sur le run le plus récent (ou **Run workflow** pour en lancer un).
+4. En bas de la page, dans **Artifacts**, télécharge **NOVA-Desk-Windows**.
+5. Dézippe : tu obtiens **NOVA-Desk.exe** — double-clique, c'est tout
+   (aucun Python ni pip nécessaires sur le PC où tu le lances).
+
+**Façon 2 — compiler sur ton PC :** double-clique **`build_exe.bat`**
+(à la racine du dépôt). Il crée un venv de build, installe PyInstaller,
+compile, et le résultat est `nova-hud-python\dist\NOVA-Desk.exe`.
+
+Notes honnêtes : le premier démarrage du .exe (onefile) prend quelques
+secondes (décompression) ; certains antivirus signalent faussement les
+exe PyInstaller — « Autoriser » suffit. La voix TTS et tout le reste
+marchent pareil que la version Python.
+
 ## Limites honnêtes
 
 - **L'onglet Média a été retiré** (à ta demande). Les commandes vocales
