@@ -36,7 +36,8 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
                                QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from nova.chloe import (ChloeBrain, ChloeWorker, TtsWorker, importer_depuis_bot)
+from nova.chloe import (ChloeBrain, ChloeWorker, TtsWorker, WarmupWorker,
+                        importer_depuis_bot)
 from nova.eyes_widget import NovaLogo
 from nova.win_tools import boost_ram
 
@@ -1261,6 +1262,8 @@ class ShelfTab(QWidget):
         zlay.addLayout(chloe_row)
 
         self._ollama_worker = None
+        self._warm_worker = None
+        self._warm_lance = False
         self._pull_timer = QTimer(self)
         self._pull_timer.setInterval(8000)
         self._pull_timer.timeout.connect(self._ollama_verifier)
@@ -1428,6 +1431,11 @@ class ShelfTab(QWidget):
     def _on_ollama_checked(self, en_marche, message, modele_pret):
         if modele_pret:
             self._pull_timer.stop()
+            if not self._warm_lance:
+                self._warm_lance = True
+                self._warm_worker = WarmupWorker(self._brain, self)
+                self._warm_worker.finished.connect(self._on_warm_done)
+                self._warm_worker.start()
         self._refresh_chloe_state()
         if not en_marche:
             self.ollama_status.setText("\u00e9teint \u2014 clique Lancer Ollama")
@@ -1449,6 +1457,11 @@ class ShelfTab(QWidget):
         if self._ollama_worker is not None:
             self._ollama_worker.deleteLater()
             self._ollama_worker = None
+
+    def _on_warm_done(self):
+        if self._warm_worker is not None:
+            self._warm_worker.deleteLater()
+            self._warm_worker = None
 
     def _ollama_lancer(self):
         exe = shutil.which("ollama")
@@ -1545,9 +1558,12 @@ class VoiceTab(QWidget):
         self._media_title = ""
         self._media_playing = None
         self.chloe = ChloeBrain()
-        self._chloe_mode = "dm"
+        self._chloe_mode = self.chloe.config.get("mode") \
+            if self.chloe.config.get("mode") in ("dm", "scenario") \
+            else "dm"
         self._chloe_worker = None
         self._tts_worker = None
+        self._warm_worker = None
         self._thinking = None
         self._bubbles = []
 
@@ -1569,11 +1585,13 @@ class VoiceTab(QWidget):
             b.setCursor(Qt.PointingHandCursor)
             b.setFixedHeight(20)
             self._mode_group.addButton(b)
-        self.mode_dm_btn.setChecked(True)
+        self.mode_dm_btn.setChecked(self._chloe_mode == "dm")
+        self.mode_scen_btn.setChecked(self._chloe_mode == "scenario")
         self.mode_dm_btn.clicked.connect(lambda: self._set_mode("dm"))
         self.mode_scen_btn.clicked.connect(
             lambda: self._set_mode("scenario"))
         self._style_mode_buttons()
+        QTimer.singleShot(2500, self._rechauffer)
         mode_row.addStretch(1)
         mode_row.addWidget(self.mode_dm_btn)
         mode_row.addWidget(self.mode_scen_btn)
@@ -1604,6 +1622,21 @@ class VoiceTab(QWidget):
     def reload_chloe(self):
         """Relit la config apres un import de BOT.py."""
         self.chloe = ChloeBrain()
+
+    def _rechauffer(self):
+        """Charge le modele en RAM avant le premier message."""
+        if self._warm_worker is not None:
+            return
+        if not self.chloe.disponible:
+            return
+        self._warm_worker = WarmupWorker(self.chloe, self)
+        self._warm_worker.finished.connect(self._on_warm_done)
+        self._warm_worker.start()
+
+    def _on_warm_done(self):
+        if self._warm_worker is not None:
+            self._warm_worker.deleteLater()
+            self._warm_worker = None
 
     # ---------------- conversation (bulles) ----------------
     _BUBBLE_STYLES = {
@@ -1689,6 +1722,7 @@ class VoiceTab(QWidget):
     # ---------------- Chlo\u00e9 ----------------
     def _set_mode(self, mode):
         self._chloe_mode = mode
+        self.chloe.definir_mode(mode)
         self._style_mode_buttons()
 
     def _style_mode_buttons(self):

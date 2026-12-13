@@ -114,6 +114,8 @@ sans Discord, sans modifier ton bot :
    **Télécharger le modèle**. Dans l'onglet **NOVA**, boutons
    **DM / SCÉNARIO** pour choisir la persona (Chloé = DM, Penny =
    scénario). Les préfixes du bot marchent : `$ + = & !` en mode DM.
+  **Le mode choisi est mémorisé** : si tu laisses SCÉNARIO, NOVA le
+  reprend au prochain démarrage.
 
 Comportement :
 
@@ -128,6 +130,22 @@ Comportement :
   **Lancer Ollama** : le serveur démarre en fond (aucune fenêtre noire) et
   NOVA vérifie que ton modèle est bien là. Tu peux aussi relancer NOVA et
   réécrire : il réessaie à chaque message, sans blocage.
+
+## Vitesse des réponses (optimisé vs le BOT)
+
+- **Threads CPU adaptés à ton PC** : le bot Discord était limité à
+  `num_thread: 2` (pour ne pas le ralentir à côté). NOVA n'a pas Discord :
+  il utilise tous les cœurs disponibles (plafonné à 8).
+- **Modèle toujours en RAM** (`keep_alive: -1`) : plus de délai de
+  chargement, même au premier message. Comptez ~1,5-2 Go de RAM occupés
+  en permanence par le modèle — pour revenir à l'ancien comportement,
+  remplacez `KEEP_ALIVE = "-1"` par `"1h"` dans `nova/chloe.py`.
+- **Échauffement automatique** : au démarrage de NOVA et après
+  **Lancer Ollama**, le modèle est chargé en silence avant ton premier
+  message — la 1re réponse est aussi rapide que les suivantes.
+- Avec une carte graphique NVIDIA, Ollama l'utilise tout seul : réponses
+  typiquement en 1-3 s. Sur CPU seul, le petit modèle Q3_K_S répond
+  généralement en 3-10 s selon le processeur.
 - L'historique de conversation est sauvegardé localement dans
   `%LOCALAPPDATA%\NovaHud\chloe_history.json` (40 derniers échanges par
   mode) — il ne quitte jamais ton PC.

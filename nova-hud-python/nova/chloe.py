@@ -33,8 +33,16 @@ except ImportError:
 
 from PySide6.QtCore import QThread, Signal
 
+# Threads : le BOT.py etait limite a 2 (pour ne pas ralentir
+# Discord a cote). NOVA n'a pas Discord : on utilise tous les
+# coeurs disponibles (plafonne a 8) -> reponses plus rapides.
+NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
 OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 280,
-                "num_ctx": 2048, "num_thread": 2}
+                "num_ctx": 2048, "num_thread": NUM_THREADS}
+# Modele garde en RAM en permanence : plus de delai de
+# chargement, meme au premier message apres le demarrage.
+# (comptez ~1.5-2 Go de RAM occupes par le modele)
+KEEP_ALIVE = "-1"
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
@@ -288,6 +296,18 @@ class ChloeBrain(object):
     def scenario_disponible(self):
         return self.disponible and bool(self.personas.get("scenario_prompt"))
 
+    def definir_mode(self, mode):
+        """Memorise le mode choisi (dm / scenario) dans chloe.json :
+        au prochain demarrage, NOVA le reprend tel quel."""
+        if mode not in ("dm", "scenario"):
+            return
+        self.config["mode"] = mode
+        try:
+            with open(_config_path(), "w", encoding="utf-8") as fh:
+                json.dump(self.config, fh, ensure_ascii=False, indent=2)
+        except OSError:
+            pass
+
     def ping(self):
         """True si Ollama répond (GET /api/tags, 2s max)."""
         if not requests:
@@ -332,7 +352,7 @@ class ChloeBrain(object):
             "messages": messages,
             "stream": False,
             "options": OPTIONS_CHAT,
-            "keep_alive": "1h",
+            "keep_alive": KEEP_ALIVE,
         }, timeout=180)
         r.raise_for_status()
         contenu = r.json().get("message", {}).get("content")
@@ -477,6 +497,39 @@ class ChloeWorker(QThread):
             self.replied.emit(tag, reponse)
         except Exception as e:
             self.failed.emit(str(e))
+
+
+# ------------------------------------------------------------
+# Échauffement : charge le modèle en RAM AVANT le premier
+# message (POST /api/generate vide, 1 token). Appelé au
+# démarrage de NOVA et après 'Lancer Ollama' -> la première
+# réponse est aussi rapide que les suivantes.
+# ------------------------------------------------------------
+class WarmupWorker(QThread):
+    ready = Signal(bool)
+
+    def __init__(self, brain, parent=None):
+        super().__init__(parent)
+        self._brain = brain
+
+    def run(self):
+        if requests is None:
+            self.ready.emit(False)
+            return
+        model = str(self._brain.config.get("model") or "")
+        host = str(self._brain.config.get("host") or "").rstrip("/")
+        if not model or not host:
+            self.ready.emit(False)
+            return
+        try:
+            requests.post(host + "/api/generate",
+                          json={"model": model, "prompt": "",
+                                "keep_alive": KEEP_ALIVE,
+                                "options": {"num_predict": 1}},
+                          timeout=120)
+            self.ready.emit(True)
+        except Exception:
+            self.ready.emit(False)
 
 
 # ------------------------------------------------------------
