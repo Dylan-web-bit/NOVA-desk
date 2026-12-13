@@ -47,6 +47,7 @@ jobs:
           main.py
 
       - name: Verifier le fichier produit
+        working-directory: nova-hud-python
         shell: pwsh
         run: |
           Get-ChildItem dist
