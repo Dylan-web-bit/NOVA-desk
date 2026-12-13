@@ -5,6 +5,10 @@ sounddevice>=0.4.6
 numpy>=1.26
 SpeechRecognition>=3.10
 requests>=2.31
+# Voix de Chloe / Penny (TTS hors ligne SAPI5 Windows)
+pyttsx3>=2.90
+# Fuseau horaire Europe/Paris pour l'horloge France (Home)
+tzdata>=2024.1
 # SMTC (titre/artistes du lecteur Windows) : paquets pre-compiles,
 # pas besoin de CMake. Ne s'installent que sous Windows.
 winrt-Windows.Media.Control>=2.3 ; sys_platform == "win32"

@@ -36,7 +36,7 @@ Si PowerShell bloque l'activation du venv :
 
 - **Survol de l'encoche** (ouverture dynamique), **clic** ou **Ctrl+Espace** :
   ouvrir / réduire.
-- **Souris qui sort** du tiroir : repli automatique après **0,2 s**
+- **Souris qui sort** du tiroir : repli automatique après **0,1 s**
   (sauf si épinglé).
 - **📌 Épingler** (header) : garde le tiroir ouvert.
 - **✕ Fermer** (header) : réduit en point noir.
@@ -45,10 +45,11 @@ Si PowerShell bloque l'activation du venv :
   animations) → 0 % de CPU en jeu.
 
 
-## Les 6 onglets (dock rond en bas)
+## Les 5 onglets (dock rond en bas)
 
-1. **Home** — HEURE LOCALE (horloge mono 24px, badge ACTIF, rappel
-   Ctrl+Espace) + **MÉTÉO** : ville (Tananarive par défaut), boutons rapides
+1. **Home** — **double horloge** : **Chez moi** (heure locale, mono 24px,
+   badge ACTIF) et **France (Paris)** (mono bleu 14px, fuseau Europe/Paris)
+   + **MÉTÉO** : ville (Tananarive par défaut), boutons rapides
    **TNR / PAR / TYO** qui rechargent la vraie météo Open-Meteo (gratuit,
    sans clé), température en orange, Min/Max + Humidité.
 2. **Système** — header **⚙ SYSTEM** + "Zéro Lag" orange, 3 **anneaux
@@ -56,24 +57,21 @@ Si PowerShell bloque l'activation du venv :
    % au centre en mono), footer **Mémoire vive** (Go utilisés / total,
    psutil), interrupteur **Optimisation** et bouton **⚡ Libérer RAM** (vide
    réellement les pages de travail des processus, via EmptyWorkingSet).
-3. **Média** — **LECTEUR WINDOWS** : titre/artiste/progression du lecteur
-   Windows actif (SMTC), 5 chips **Lecteur Multimédia / VLC / YouTube /
-   Spotify / Autre**, icône ♪, bouton **+ Audio** (lit un fichier audio/vidéo
-   local via QMediaPlayer), barre cliquable, boutons **rétro**
-   `|<< PRÉC / || PAUSE / ▶ LECTURE / SUIV >>|`, label **VOL** bleu (MUTE
-   orange à 0 %), bips rétro de la maquette.
-4. **Budget** — saisie **+ Budget / Entrée** et **- Prix / Dépense**
+3. **Budget** — saisie **+ Budget / Entrée** et **- Prix / Dépense**
    (validation par Entrée), sélecteur **Ar / $ / €** (valeurs stockées en
    Ariary : 4 650 Ar = 1 $, 5 050 Ar = 1 €), **courbe interactive** :
    clic gauche = détail d'un point, **clic droit sur 2 points = comparaison**
    (Augmentation/Diminution), badge En hausse / En baisse, Reset,
    sauvegarde JSON locale (reset auto chaque jour).
-5. **Étagère** — glisser-déposer (ou **+ Ajouter**), grille 3 colonnes,
+4. **Étagère** — glisser-déposer (ou **+ Ajouter**), grille 3 colonnes,
    clic = ouvrir, × = retirer, **Vider**.
-6. **NOVA** — bouton **Micro Actif / Micro Coupé**, onde sonore 38 barres
-   dégradées bleu→émeraude (cliquer l'onde = dicter en fr-FR), réponse avec
-   tag d'action (BUDGET / MÉDIA / SYSTÈME / MÉTÉO / CHLOÉ / PENNY), champ texte
-   Entrée pour commander.
+5. **NOVA** — **vrai chat à bulles** : tes messages à droite (bulle bleue),
+   les réponses de **Chloé / Penny** à gauche (vert = Chloé, orange = Penny)
+   **écrites ET lues à voix haute en même temps** (TTS Windows hors ligne,
+   bouton **Voix : ON/OFF**), onde sonore 38 barres dégradées bleu→émeraude
+   (cliquer l'onde = dicter en fr-FR), champ texte Entrée pour écrire.
+   Les commandes PC (solde, pause, suivant, précédent, CPU/RAM, météo)
+   restent gérées en local et répondent aussi en bulle.
 
 ## Chloé dans NOVA (assistant IA local, optionnel)
 
@@ -102,8 +100,11 @@ Comportement :
 
 - Les **commandes PC** (budget, pause, suivant, précédent, CPU/RAM, météo)
   restent gérées en local, même quand Chloé est active.
-- Tout le reste part à **Chloé** (réponse dans le même cadre, tag **CHLOÉ**
+- Tout le reste part à **Chloé** (réponse en **bulle de chat**, tag **CHLOÉ**
   ou **PENNY**, 10–60 s selon ton GPU/CPU, la barre d'entrée reste utilisable).
+- **Voix** : dès que Chloé/Penny écrit sa réponse, elle la **dit à voix
+  haute** en même temps (moteur Windows SAPI5 via pyttsx3, hors ligne, voix
+  française choisie automatiquement). Bouton **Voix : ON/OFF** pour couper.
 - **Ollama éteint ?** NOVA affiche « Chloé hors ligne » et garde ses
   réponses locales. Aucun blocage.
 - L'historique de conversation est sauvegardé localement dans
@@ -118,31 +119,37 @@ Comportement :
 nova-hud-python/
 ├── main.py                → point d'entrée
 ├── requirements.txt       → PySide6, psutil, sounddevice, numpy,
-│                            SpeechRecognition, requests (+ winrt-* sur Windows)
+│                            SpeechRecognition, requests, pyttsx3 (voix),
+│                            tzdata (fuseau France) (+ winrt-* sur Windows)
 ├── README.md
 └── nova/
     ├── hud_window.py      → point minimal 24×12 <-> tiroir 560×288 collé au
     │                        bord haut, ouverture au survol/clic, animation
-    │                        240 ms, Ctrl+Espace global, épingler
-    ├── theme.py           → palette + QSS (Desktop Island v4, boutons rétro)
+    │                        240 ms, repli 0,1 s, Ctrl+Espace global, épingler
+    ├── theme.py           → palette + QSS (Desktop Island)
+    ├── chloe.py           → cerveau Chloé/Penny (Ollama local) + TTS pyttsx3
     ├── eyes_widget.py     → logo 2 points bleus du header (anciens yeux)
     ├── voice.py           → dictée fr-FR, niveau micro, onde sonore
-    ├── drawer.py          → header, 6 onglets, courbe budget, dock d'icônes
+    ├── drawer.py          → header, 5 onglets, chat à bulles, courbe budget,
+    │                        double horloge, dock d'icônes
     ├── budget_manager.py  → points + journal, JSON %LOCALAPPDATA%/NovaHud
     └── win_tools.py       → psutil, SMTC/média, météo Open-Meteo, hotkey
 ```
 
 ## Limites honnêtes
 
-- Les boutons **VLC / YouTube / Spotify / Autre** de l'onglet média sont des
-  sélecteurs visuels : le titre réel vient du lecteur Windows actif (SMTC).
-- **+ Audio** lit vraiment le fichier choisi (QMediaPlayer de PySide6,
-  codecs Windows) ; si QtMultimedia est absent, le titre s'affiche sans son.
-- Le clic sur la barre de progression déplace l'affichage (et le recul réel
-  pour un fichier local) : pour le lecteur SMTC le recul réel dépend du
-  lecteur (non supporté par SMTC).
+- **L'onglet Média a été retiré** (à ta demande). Les commandes vocales
+  pause / lecture / suivant / précédent **marchent toujours** : elles
+  contrôlent le lecteur Windows actif (SMTC) directement depuis l'onglet
+  NOVA, et NOVA affiche le titre en cours dans la bulle de réponse.
+- **Voix (TTS)** : nécessite `pyttsx3` (installé avec requirements.txt).
+  Si aucune voix française n'est installée dans Windows (Paramètres →
+  Heure et langue → Voix), Windows parle avec sa voix par défaut.
+- **Horloge France** : utilise le fuseau Europe/Paris via `tzdata`
+  (installé avec requirements.txt). Sans tzdata, repli sur **UTC+1 fixe**
+  (heure d'hiver) et NOVA l'indique honnêtement à côté de l'horloge.
 - Les taux de conversion **4 650 Ar/$ et 5 050 Ar/€ sont fixes** dans le
   code (comme la maquette) : ils ne suivent pas le cours du jour.
-- La voix utilise l'API Google (gratuite) → nécessite Internet ; les autres
-  onglets marchent hors ligne (la météo a besoin du réseau).
+- La dictée vocale utilise l'API Google (gratuite) → nécessite Internet ;
+  les autres onglets marchent hors ligne (la météo a besoin du réseau).
 - Le volume utilise les touches multimédia Windows (pas par application).

@@ -4,23 +4,21 @@
 # la maquette "Desktop Island" (v4) :
 # - Header : badge 2 points bleus | titre | sous-titre ;
 #   batterie + epingle + fermer (pas de micro dans le header)
-# - Home : HEURE LOCALE (clock mono 24px, ACTIF, Ctrl+Espace)
-#   + METEO (TNR/PAR/TYO, temp orange, min/max, humidite)
+# - Home : HEURE LOCALE (clock mono 24px, ACTIF) + horloge
+#   FRANCE (PARIS) mono bleu 14px + METEO (TNR/PAR/TYO, temp
+#   orange, min/max, humidite)
 # - Systeme : header "SYSTEM" + Zero Lag ORANGE, 3 anneaux
 #   circulaires 48px CPU/RAM/DISK (remplissage conique orange
 #   #FF6B2B, centre #141418, % mono), footer "Memoire vive"
 #   + Go ; Mode Jeu + bouton "Liberer RAM" (boost_ram reel)
-# - Media : "LECTEUR WINDOWS", 5 chips (Lecteur/VLC/YouTube/
-#   Spotify/Autre), icone "note" 28x28, bouton "+ Audio"
-#   (lecture locale QMediaPlayer), boutons RETRO
-#   "|<< PREC / || PAUSE / SUIV >>|", VOL bleu mono ;
-#   donnees reelles SMTC Windows + bips retro
 # - Budget : saisie + entree, devise Ar/$/e (base Ariary),
 #   courbe interactive : clic gauche = point, clic droit x2
 #   = comparaison ; tendance >= -> En hausse
 # - Etagere : grille 3 colonnes, drag & drop, Vider
-# - NOVA : micro actif/coupe, onde 38 barres degradees,
-#   reponse + tag d'action (BUDGET/MEDIA/Systeme/METEO/NOVA)
+# - NOVA : conversation a bulles avec Chloé / Penny (DM /
+#   Scénario), reponse ecrite + voix TTS (pyttsx3) en meme
+#   temps, commandes PC locales (budget, media, systeme,
+#   meteo) routees avant Chloé, repli hors ligne
 # - Dock : pilule #121216, boutons ronds 30px, active blanc
 # ============================================================
 import os
@@ -33,10 +31,10 @@ from PySide6.QtGui import (QColor, QFont, QLinearGradient, QPainter,
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QScrollArea,
-                               QSlider, QStackedWidget, QVBoxLayout,
+                               QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from nova.chloe import ChloeBrain, ChloeWorker
+from nova.chloe import ChloeBrain, ChloeWorker, TtsWorker
 from nova.eyes_widget import NovaLogo
 from nova.voice import VoiceWorker, WaveWidget
 from nova.win_tools import boost_ram
@@ -60,10 +58,9 @@ OLED = "#0A0A0C"
 TABS = [
     ("home",   "Home",     "Heure locale & M\u00e9t\u00e9o"),
     ("perf",   "Syst\u00e8me", "Performance CPU & RAM"),
-    ("media",  "M\u00e9dia",   "Lecteur Multim\u00e9dia"),
     ("budget", "Budget",   "Courbe & Convertisseur"),
     ("shelf",  "\u00c9tag\u00e8re", "D\u00e9p\u00f4t rapide de fichiers"),
-    ("voice",  "NOVA",     "Assistant Vocal & Texte"),
+    ("voice",  "NOVA",     "Chlo\u00e9 & Penny"),
 ]
 
 # Taux de conversion, base Ariary (maquette : 4650 Ar = 1 $)
@@ -236,13 +233,6 @@ def _dock_icon_path(key):
             path.lineTo(5, y)
             path.moveTo(19, y)
             path.lineTo(22, y)
-    elif key == "media":
-        path.moveTo(9, 18)
-        path.lineTo(9, 5)
-        path.lineTo(21, 3)
-        path.lineTo(21, 16)
-        path.addEllipse(QRectF(3, 15, 6, 6))
-        path.addEllipse(QRectF(15, 13, 6, 6))
     elif key == "budget":
         path.moveTo(3, 17)
         path.lineTo(9, 11)
@@ -404,8 +394,22 @@ class HomeTab(QWidget):
         lay.addStretch(1)
 
         lay.addWidget(_hsep())
+        fr_head = QHBoxLayout()
+        fr_lbl = QLabel("FRANCE (PARIS)")
+        fr_lbl.setObjectName("CardLabel")
+        fr_head.addWidget(fr_lbl)
+        fr_head.addStretch(1)
+        self.fr_zone_lbl = QLabel("")
+        self.fr_zone_lbl.setObjectName("Tiny")
+        fr_head.addWidget(self.fr_zone_lbl)
+        lay.addLayout(fr_head)
+        self.clock_fr = QLabel("--:--:--")
+        self.clock_fr.setObjectName("MonoFr")
+        lay.addWidget(self.clock_fr)
+
+        lay.addWidget(_hsep())
         foot = QHBoxLayout()
-        f1 = QLabel("Repli auto souris : 0,2s")
+        f1 = QLabel("Repli auto souris : 0,1s")
         f1.setObjectName("Tiny")
         f2 = QLabel("Ctrl+Espace")
         f2.setObjectName("MonoGreen")
@@ -491,7 +495,18 @@ class HomeTab(QWidget):
         self._tick()
         self._weather_text = "Meteo indisponible"
 
-    # ---------------- horloge ----------------
+    # ---------------- horloges (locale + France) ----------------
+    def _heure_france(self):
+        import datetime
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.datetime.now(ZoneInfo("Europe/Paris")), ""
+        except Exception:
+            # sans tzdata : UTC+1 fixe (heure d'hiver), signale honnetement
+            utc = datetime.datetime.now(datetime.timezone.utc)
+            return (utc + datetime.timedelta(hours=1),
+                    "UTC+1 fixe (tzdata absent)")
+
     def _tick(self):
         import datetime
         now = datetime.datetime.now()
@@ -500,6 +515,9 @@ class HomeTab(QWidget):
         mo = MONTHS_FR[now.month - 1]
         self.date_lbl.setText(
             "{}, {} {} {}".format(wd, now.day, mo, now.year))
+        now_fr, note = self._heure_france()
+        self.clock_fr.setText(now_fr.strftime("%H:%M:%S"))
+        self.fr_zone_lbl.setText(note)
 
     # ---------------- villes ----------------
     def _style_city_buttons(self):
@@ -721,488 +739,6 @@ class PerfTab(QWidget):
 # ============================================================
 # ONGLET 3 : LECTEUR MULTIMEDIA UNIVERSEL
 # ============================================================
-class NoteIcon(QWidget):
-    """Icone 28x28 de la maquette : box #101926, bordure
-    #38BDF8/30, caractere 'note' mono bleu."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(28, 28)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor(56, 189, 248, 77), 1))
-        p.setBrush(QColor("#101926"))
-        p.drawRoundedRect(QRectF(0.5, 0.5, 27, 27), 6, 6)
-        p.setPen(QPen(QColor(BLUE)))
-        f = QFont("JetBrains Mono")
-        f.setPixelSize(12)
-        p.setFont(f)
-        p.drawText(QRectF(0, 0, 28, 28), Qt.AlignCenter, "\u266a")
-        p.end()
-
-
-class ProgressSlider(QWidget):
-    """Barre de progression 6px, cliquable pour deplacer le curseur."""
-
-    seek_requested = Signal(float)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedHeight(6)
-        self.setCursor(Qt.PointingHandCursor)
-        self._ratio = 0.0
-
-    def set_ratio(self, ratio):
-        self._ratio = max(0.0, min(1.0, float(ratio)))
-        self.update()
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton and self.width() > 0:
-            ratio = event.position().x() / float(self.width())
-            self.set_ratio(ratio)
-            self.seek_requested.emit(self._ratio)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#1F242D"))
-        p.drawRoundedRect(QRectF(0, 0, self.width(), 6), 3, 3)
-        if self._ratio > 0:
-            p.setBrush(QColor(BLUE))
-            p.drawRoundedRect(
-                QRectF(0, 0, max(6.0, self.width() * self._ratio), 6), 3, 3)
-        p.end()
-
-
-MEDIA_APPS = [("Lecteur Multim\u00e9dia", "Lecteur Multim\u00e9dia"),
-              ("VLC", "VLC"),
-              ("YouTube", "YouTube"),
-              ("Spotify", "Spotify"),
-              ("Autre", "Groove / Autre")]
-
-MEDIA_DEMO = {
-    "Lecteur Multim\u00e9dia": ("\u9759 \u306e Static",
-                               "Lecteur Multim\u00e9dia Windows", "2:29"),
-    "VLC": ("Lecture Vid\u00e9o / Audio VLC", "VLC Media Player", "3:34"),
-    "YouTube": ("Flux Vid\u00e9o YouTube", "Navigateur \u00b7 YouTube", "3:05"),
-    "Spotify": ("Lecture Continue", "Spotify Desktop", "3:18"),
-    "Groove / Autre": ("Playlist Locale", "Lecteur Audio Syst\u00e8me", "2:52"),
-}
-
-# Frequences des bips retro par source (maquette : notes[].notes)
-MEDIA_NOTES = {
-    "Lecteur Multim\u00e9dia": [261.63, 329.63, 392.00, 523.25],
-    "VLC": [220.00, 277.18, 329.63, 440.00],
-    "YouTube": [293.66, 369.99, 440.00, 587.33],
-    "Spotify": [246.94, 293.66, 392.00, 493.88],
-    "Groove / Autre": [196.00, 246.94, 293.66, 392.00],
-}
-
-
-class RetroBeep(object):
-    """Bips retro de la maquette (playRetroNote : oscillateur
-    triangle WebAudio, gain ~ volume x 0.055). Les WAV sont
-    generes une fois dans le dossier temporaire puis joues via
-    QSoundEffect. Silencieux si QtMultimedia est absent."""
-
-    _effects = {}
-
-    @classmethod
-    def play(cls, freq, duration=0.12, volume=1.0):
-        if not _HAS_QTMULTIMEDIA or volume <= 0:
-            return
-        try:
-            path = cls._wav(freq, duration)
-            effect = cls._effects.get(path)
-            if effect is None:
-                effect = QSoundEffect()
-                effect.setSource(QUrl.fromLocalFile(path))
-                effect.setVolume(min(1.0, 0.45 * max(0.0, volume)))
-                cls._effects[path] = effect
-            effect.play()
-        except Exception:
-            pass
-
-    @staticmethod
-    def _wav(freq, duration):
-        import math
-        import struct
-        import tempfile
-        import wave
-
-        folder = os.path.join(tempfile.gettempdir(), "nova_retro_beeps")
-        try:
-            os.makedirs(folder, exist_ok=True)
-        except OSError:
-            folder = tempfile.gettempdir()
-        path = os.path.join(folder, "beep_{}_{}.wav".format(
-            int(freq * 10), int(duration * 1000)))
-        if os.path.exists(path):
-            return path
-        rate = 22050
-        n = max(1, int(rate * duration))
-        frames = bytearray()
-        fade = max(1, int(rate * 0.01))
-        for i in range(n):
-            t = i / float(rate)
-            phase = (t * freq) % 1.0
-            tri = 4.0 * abs(phase - 0.5) - 1.0
-            env = min(1.0, i / float(fade)) * \
-                max(0.0, 1.0 - t / duration) ** 1.5
-            frames += struct.pack("<h", int(tri * env * 22000))
-        with wave.open(path, "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(rate)
-            w.writeframes(bytes(frames))
-        return path
-
-
-class MediaTab(QWidget):
-    def __init__(self, media, parent=None):
-        super().__init__(parent)
-        self._media = media
-        self._position = 0.0
-        self._duration = 149.0
-        self._playing = True
-        self._volume = 100
-        self._suppress_volume = False
-        self._smtc_seen = False
-        self._local_active = False
-        self._player = None
-        self._audio_out = None
-        title, artist, dur = MEDIA_DEMO["Lecteur Multim\u00e9dia"]
-
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        card, cl = _card((12, 10, 12, 10))
-        lay.addWidget(card)
-
-        # --- ligne 1 : LECTEUR WINDOWS + source + statut ---
-        top = QHBoxLayout()
-        top.setSpacing(6)
-        lbl = QLabel("LECTEUR WINDOWS")
-        lbl.setObjectName("CardLabel")
-        top.addWidget(lbl)
-        self.source_pill = QLabel("Lecteur Multim\u00e9dia")
-        self.source_pill.setObjectName("SourcePill")
-        top.addWidget(self.source_pill)
-        top.addStretch(1)
-        self.status_badge = QLabel("EN LECTURE")
-        self.status_badge.setObjectName("MediaBadgeGreen")
-        top.addWidget(self.status_badge)
-        cl.addLayout(top)
-
-        # --- ligne 2 : 5 chips logiciels ---
-        chips = QHBoxLayout()
-        chips.setSpacing(6)
-        clbl = QLabel("Logiciels :")
-        clbl.setObjectName("Muted")
-        chips.addWidget(clbl)
-        self._chip_group = QButtonGroup(self)
-        self._chips = {}
-        for display, source in MEDIA_APPS:
-            b = QPushButton(display)
-            b.setObjectName("ChipBtn")
-            b.setCheckable(True)
-            b.setCursor(Qt.PointingHandCursor)
-            self._chip_group.addButton(b)
-            b.clicked.connect(
-                lambda _=False, s=source: self._select_app(s))
-            self._chips[source] = b
-            chips.addWidget(b)
-        self._chips["Lecteur Multim\u00e9dia"].setChecked(True)
-        self._style_chips()
-        chips.addStretch(1)
-        cl.addLayout(chips)
-
-        # --- ligne 3 : icone note + titre/artiste + Audio ---
-        mid = QHBoxLayout()
-        mid.setSpacing(8)
-        mid.addWidget(NoteIcon(), 0, Qt.AlignVCenter)
-        tcol = QVBoxLayout()
-        tcol.setSpacing(0)
-        self.title_lbl = QLabel(title)
-        self.title_lbl.setStyleSheet(
-            "font-size:12px; font-weight:600; color:#FFFFFF;")
-        self.artist_lbl = QLabel(artist)
-        self.artist_lbl.setObjectName("Muted")
-        tcol.addWidget(self.title_lbl)
-        tcol.addWidget(self.artist_lbl)
-        mid.addLayout(tcol, 1)
-        self.audio_btn = QPushButton("+ Audio")
-        self.audio_btn.setObjectName("AudioBtn")
-        self.audio_btn.setCursor(Qt.PointingHandCursor)
-        if _HAS_QTMULTIMEDIA:
-            self.audio_btn.setToolTip(
-                "Lire un fichier audio/vid\u00e9o local dans NOVA")
-        else:
-            self.audio_btn.setToolTip(
-                "Lecture locale indisponible (QtMultimedia absent) : "
-                "le titre sera affich\u00e9 sans son")
-        self.audio_btn.clicked.connect(self._pick_local_audio)
-        mid.addWidget(self.audio_btn, 0, Qt.AlignVCenter)
-        cl.addLayout(mid)
-
-        # --- ligne 4 : progression + temps ---
-        self.progress = ProgressSlider()
-        self.progress.seek_requested.connect(self._on_seek)
-        cl.addWidget(self.progress)
-        times = QHBoxLayout()
-        self.current_lbl = QLabel("0:00")
-        self.duration_lbl = QLabel(dur)
-        for w in (self.current_lbl, self.duration_lbl):
-            w.setObjectName("MonoTiny")
-        times.addWidget(self.current_lbl)
-        times.addStretch(1)
-        times.addWidget(self.duration_lbl)
-        cl.addLayout(times)
-
-        # --- ligne 5 : controles RETRO + volume ---
-        cl.addWidget(_hsep())
-        ctrl = QHBoxLayout()
-        ctrl.setSpacing(6)
-        self.prev_btn = QPushButton("|<<  PR\u00c9C")
-        self.play_btn = QPushButton("||  PAUSE")
-        self.next_btn = QPushButton("SUIV  >>|")
-        for b in (self.prev_btn, self.play_btn, self.next_btn):
-            b.setObjectName("RetroBtn")
-            b.setCursor(Qt.PointingHandCursor)
-        self.prev_btn.clicked.connect(self._media.prev_track)
-        self.play_btn.clicked.connect(self._toggle_play)
-        self.next_btn.clicked.connect(self._media.next_track)
-        ctrl.addWidget(self.prev_btn)
-        ctrl.addWidget(self.play_btn)
-        ctrl.addWidget(self.next_btn)
-        ctrl.addStretch(1)
-        self.vol_icon = QLabel("VOL")
-        self.vol_icon.setObjectName("VolIcon")
-        ctrl.addWidget(self.vol_icon)
-        self.volume = QSlider(Qt.Horizontal)
-        self.volume.setFixedWidth(64)
-        self.volume.setRange(0, 100)
-        self.volume.setValue(100)
-        self.volume.valueChanged.connect(self._on_volume_moved)
-        self.volume.sliderReleased.connect(self._on_volume_applied)
-        ctrl.addWidget(self.volume)
-        self.volume_lbl = QLabel("100%")
-        self.volume_lbl.setObjectName("MonoTiny")
-        ctrl.addWidget(self.volume_lbl)
-        cl.addLayout(ctrl)
-        self._sync_play_pause_ui()
-
-    # ---------------- chips ----------------
-    def _style_chips(self):
-        for source, b in self._chips.items():
-            if b.isChecked():
-                b.setStyleSheet(
-                    "QPushButton { background:rgba(56,189,248,51);"
-                    " color:#38BDF8; border:1px solid rgba(56,189,248,128);"
-                    " border-radius:4px; padding:1px 8px; font-size:10px;"
-                    " font-weight:600; }")
-            else:
-                b.setStyleSheet(
-                    "QPushButton { background:#0A0A0C; color:#8E8E93;"
-                    " border:1px solid rgba(255,255,255,26);"
-                    " border-radius:4px; padding:1px 8px; font-size:10px; }"
-                    "QPushButton:hover { color:#FFFFFF; }")
-
-    def _select_app(self, source):
-        if self._player is not None:
-            try:
-                self._player.stop()
-            except RuntimeError:
-                pass
-        self._local_active = False
-        self._style_chips()
-        self.source_pill.setText(source)
-        if not self._smtc_seen:
-            title, artist, dur = MEDIA_DEMO.get(
-                source, (source, "Lecteur Windows", "0:00"))
-            self.title_lbl.setText(title)
-            self.artist_lbl.setText(artist)
-            self.duration_lbl.setText(dur)
-            self._duration = self._parse_dur(dur)
-            self._position = 0.0
-            self._update_progress_ui()
-            self._set_playing(True)
-        RetroBeep.play(MEDIA_NOTES.get(source, [440])[0], 0.14,
-                       self._volume / 100.0)
-
-    @staticmethod
-    def _parse_dur(text):
-        try:
-            mm, ss = str(text).split(":")
-            return int(mm) * 60 + int(ss)
-        except (ValueError, AttributeError):
-            return 0.0
-
-    # ---------------- fichier local (+ Audio) ----------------
-    def _pick_local_audio(self):
-        path, _f = QFileDialog.getOpenFileName(
-            self, "Choisir un fichier audio ou vid\u00e9o", "",
-            "Audio/Vid\u00e9o (*.mp3 *.wav *.ogg *.flac *.m4a *.mp4 *.avi "
-            "*.mkv *.webm);;Tous les fichiers (*)")
-        if not path:
-            return
-        name = os.path.basename(os.path.splitext(path)[0])
-        self.title_lbl.setText(name)
-        self.artist_lbl.setText("Fichier local \u00b7 {}"
-                                .format(self.source_pill.text()))
-        self._local_active = True
-        self._set_playing(True)
-        if not _HAS_QTMULTIMEDIA:
-            self._position = 0.0
-            self._duration = 0.0
-            self._update_progress_ui()
-            return
-        if self._player is None:
-            self._player = QMediaPlayer(self)
-            self._audio_out = QAudioOutput(self)
-            self._player.setAudioOutput(self._audio_out)
-            self._audio_out.setVolume(self._volume / 100.0)
-            self._player.positionChanged.connect(self._on_player_pos)
-            self._player.durationChanged.connect(self._on_player_dur)
-            self._player.mediaStatusChanged.connect(self._on_player_status)
-        self._player.setSource(QUrl.fromLocalFile(path))
-        self._player.play()
-
-    def _on_player_pos(self, ms):
-        self._position = ms / 1000.0
-        self._update_progress_ui()
-
-    def _on_player_dur(self, ms):
-        if ms > 0:
-            self._duration = ms / 1000.0
-            self.duration_lbl.setText(self._fmt_time(self._duration))
-            self._update_progress_ui()
-
-    def _on_player_status(self, status):
-        if _HAS_QTMULTIMEDIA and status == QMediaPlayer.EndOfMedia \
-                and self._local_active:
-            self._select_next()
-
-    # ---------------- progression ----------------
-    @staticmethod
-    def _fmt_time(seconds):
-        s = max(0, int(seconds))
-        return "{}:{:02d}".format(s // 60, s % 60)
-
-    def _update_progress_ui(self):
-        if self._duration > 0:
-            self.progress.set_ratio(self._position / self._duration)
-        else:
-            self.progress.set_ratio(0.0)
-        self.current_lbl.setText(self._fmt_time(self._position))
-        self.duration_lbl.setText(self._fmt_time(self._duration))
-
-    def _on_seek(self, ratio):
-        self._position = ratio * self._duration
-        self._update_progress_ui()
-        if self._local_active and self._player is not None:
-            try:
-                self._player.setPosition(int(ratio * self._duration * 1000))
-            except RuntimeError:
-                pass
-
-    # ---------------- lecture / pause ----------------
-    def _toggle_play(self):
-        if self._local_active and self._player is not None:
-            try:
-                if self._playing:
-                    self._player.pause()
-                else:
-                    self._player.play()
-            except RuntimeError:
-                pass
-        self._set_playing(not self._playing)
-        if not self._local_active:
-            notes = MEDIA_NOTES.get(self.source_pill.text(), [440])
-            freq = notes[0] if self._playing else 311.13
-            RetroBeep.play(freq, 0.12, self._volume / 100.0)
-
-    def _select_next(self):
-        sources = [s for _d, s in MEDIA_APPS]
-        idx = sources.index(self.source_pill.text()) \
-            if self.source_pill.text() in sources else 0
-        self._select_app(sources[(idx + 1) % len(sources)])
-
-    def _set_playing(self, playing):
-        self._playing = bool(playing)
-        self._sync_play_pause_ui()
-
-    def _sync_play_pause_ui(self):
-        self.play_btn.setText("||  PAUSE" if self._playing
-                              else "\u25b6  LECTURE")
-        self.play_btn.setProperty("retroActive", bool(self._playing))
-        self.play_btn.style().unpolish(self.play_btn)
-        self.play_btn.style().polish(self.play_btn)
-        self.status_badge.setText(
-            "EN LECTURE" if self._playing else "EN PAUSE")
-        self.status_badge.setObjectName(
-            "MediaBadgeGreen" if self._playing else "MediaBadgeOrange")
-        self.status_badge.style().unpolish(self.status_badge)
-        self.status_badge.style().polish(self.status_badge)
-
-    # ---------------- volume ----------------
-    def _on_volume_moved(self, value):
-        if self._suppress_volume:
-            return
-        self.volume_lbl.setText("{}%".format(value))
-        if value == 0:
-            self.vol_icon.setText("MUTE")
-            self.vol_icon.setObjectName("VolIconMuted")
-        else:
-            self.vol_icon.setText("VOL")
-            self.vol_icon.setObjectName("VolIcon")
-        self.vol_icon.style().unpolish(self.vol_icon)
-        self.vol_icon.style().polish(self.vol_icon)
-
-    def _on_volume_applied(self):
-        new = self.volume.value()
-        delta = new - self._volume
-        self._volume = new
-        if delta > 0:
-            self._media.volume_up(max(1, delta // 4))
-        elif delta < 0:
-            self._media.volume_down(max(1, abs(delta) // 4))
-        if self._audio_out is not None:
-            try:
-                self._audio_out.setVolume(self._volume / 100.0)
-            except RuntimeError:
-                pass
-        if new > 0:
-            RetroBeep.play(440 + new * 3, 0.06, new / 100.0)
-
-    # ---------------- SMTC reel ----------------
-    def update_media(self, data):
-        title = data.get("title")
-        if title and not self._local_active:
-            self._smtc_seen = True
-            self.title_lbl.setText(str(title))
-            self.title_lbl.setToolTip(str(title))
-        artist = data.get("artist")
-        if artist and not self._local_active:
-            self.artist_lbl.setText(str(artist))
-        playing = data.get("playing")
-        if playing is not None and not self._local_active:
-            self._set_playing(bool(playing))
-        if data.get("smtc"):
-            self.artist_lbl.setToolTip("Source : SMTC Windows")
-        pos = data.get("position")
-        dur = data.get("duration")
-        if dur is not None and not self._local_active:
-            self._duration = float(dur)
-        if pos is not None and not self._local_active:
-            self._position = float(pos)
-        if not self._local_active:
-            self._update_progress_ui()
-
-    def current_title(self):
-        return self.title_lbl.text()
 # ============================================================
 # ONGLET 4 : BUDGET & CONVERTISSEUR
 # ============================================================
@@ -1748,37 +1284,64 @@ class ShelfTab(QWidget):
 
 
 # ============================================================
-# ONGLET 6 : ASSISTANT VOCAL & TEXTE NOVA
+# ONGLET 5 : NOVA - CHAT AVEC CHLOE / PENNY (ecrit + voix)
 # ============================================================
 class VoiceTab(QWidget):
     listening_changed = Signal(bool)
 
-    def __init__(self, budget_tab, media_tab, home_tab, parent=None):
+    CHAT_MAX = 40
+
+    def __init__(self, budget_tab, media, home_tab, parent=None):
         super().__init__(parent)
         self._budget_tab = budget_tab
-        self._media_tab = media_tab
+        self._media = media
         self._home_tab = home_tab
+        self._media_title = ""
+        self._media_playing = None
         self._mic_active = True
         self._voice = None
         self.chloe = ChloeBrain()
         self._chloe_mode = "dm"
         self._chloe_worker = None
+        self._tts_worker = None
+        self._tts_enabled = TtsWorker.disponible()
+        self._thinking = None
+        self._bubbles = []
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        card, cl = _card((12, 10, 12, 10))
+        lay.setSpacing(6)
+        card, cl = _card((10, 10, 10, 10))
         lay.addWidget(card)
+        cl.setSpacing(6)
 
-        # --- ligne 1 : statut + micro ---
+        # --- ligne 1 : statut + micro + voix ---
         top = QHBoxLayout()
         top.setSpacing(8)
         self.dot = QLabel("\u25cf")
         self.dot.setStyleSheet("color:#38BDF8; font-size:10px;")
         top.addWidget(self.dot)
-        vt = QLabel("NOVA Vocal & Texte")
+        vt = QLabel("Chlo\u00e9 & Penny")
         vt.setStyleSheet("font-size:12px; font-weight:500; color:#FFFFFF;")
         top.addWidget(vt)
+        self.status_lbl = QLabel("")
+        self.status_lbl.setObjectName("Tiny")
+        top.addWidget(self.status_lbl)
         top.addStretch(1)
+        self.voix_btn = QPushButton("Voix : ON" if self._tts_enabled
+                                    else "Voix : OFF")
+        self.voix_btn.setCheckable(True)
+        self.voix_btn.setChecked(self._tts_enabled)
+        self.voix_btn.setEnabled(self._tts_enabled)
+        self.voix_btn.setCursor(Qt.PointingHandCursor)
+        self.voix_btn.setFixedHeight(18)
+        self.voix_btn.setToolTip(
+            "Chlo\u00e9 / Penny parlent en m\u00eame temps qu'elles \u00e9crivent"
+            if self._tts_enabled else
+            "Voix indisponible : installer pyttsx3 (pip install pyttsx3)")
+        self.voix_btn.clicked.connect(self._toggle_voix)
+        self._style_voix_btn()
+        top.addWidget(self.voix_btn)
         self.mic_btn = QPushButton("Micro Actif")
         self.mic_btn.setObjectName("MicBtn")
         self.mic_btn.setCursor(Qt.PointingHandCursor)
@@ -1786,10 +1349,10 @@ class VoiceTab(QWidget):
         top.addWidget(self.mic_btn)
         cl.addLayout(top)
 
-        # --- ligne 1bis : Chloé — modes DM / Scénario ---
+        # --- ligne 2 : Chlo\u00e9 - modes DM / Sc\u00e9nario ---
         chloe_row = QHBoxLayout()
         chloe_row.setSpacing(6)
-        self.chloe_lbl = QLabel("Chloé :")
+        self.chloe_lbl = QLabel("Chlo\u00e9 :")
         self.chloe_lbl.setObjectName("Muted")
         chloe_row.addWidget(self.chloe_lbl)
         self.chloe_status = QLabel("hors ligne")
@@ -1814,9 +1377,9 @@ class VoiceTab(QWidget):
         cl.addLayout(chloe_row)
         self._refresh_chloe_status()
 
-        # --- ligne 2 : onde sonore ---
+        # --- ligne 3 : onde sonore ---
         wave_box = QFrame()
-        wave_box.setFixedHeight(44)
+        wave_box.setFixedHeight(40)
         wave_box.setStyleSheet(
             "QFrame { background:#0A0A0C;"
             " border:1px solid rgba(255,255,255,15); border-radius:8px; }")
@@ -1830,32 +1393,133 @@ class VoiceTab(QWidget):
         wb_lay.addWidget(self.wave)
         cl.addWidget(wave_box)
 
-        # --- ligne 3 : reponse + tag ---
-        reply_row = QFrame()
-        reply_row.setStyleSheet(
-            "QFrame { background:#0A0A0C;"
+        # --- ligne 4 : zone de conversation (bulles) ---
+        self.chat_scroll = QScrollArea()
+        self.chat_scroll.setWidgetResizable(True)
+        self.chat_scroll.setStyleSheet(
+            "QScrollArea { background:#0A0A0C;"
             " border:1px solid rgba(255,255,255,15); border-radius:8px; }")
-        rr_lay = QHBoxLayout(reply_row)
-        rr_lay.setContentsMargins(10, 5, 10, 5)
-        rr_lay.setSpacing(8)
-        self.reply_lbl = QLabel("Pr\u00eat. \u00c9crivez ou parlez \u00e0 NOVA.")
-        self.reply_lbl.setStyleSheet(
-            "font-size:11px; color:rgba(255,255,255,230); border:none;")
-        rr_lay.addWidget(self.reply_lbl, 1)
-        self.tag_lbl = QLabel("NOVA")
-        self.tag_lbl.setObjectName("MonoGreen")
-        rr_lay.addWidget(self.tag_lbl)
-        cl.addWidget(reply_row)
+        chat_body = QWidget()
+        chat_body.setStyleSheet("background:transparent;")
+        self._chat_lay = QVBoxLayout(chat_body)
+        self._chat_lay.setContentsMargins(8, 6, 8, 6)
+        self._chat_lay.setSpacing(5)
+        self._chat_lay.addStretch(1)
+        self.chat_scroll.setWidget(chat_body)
+        cl.addWidget(self.chat_scroll, 1)
 
-        # --- ligne 4 : saisie texte ---
+        # --- ligne 5 : saisie texte ---
         self.input = QLineEdit()
         self.input.setPlaceholderText(
-            "\u00c9crire une commande ou question \u00e0 NOVA puis Entr\u00e9e...")
+            "\u00c9crire \u00e0 Chlo\u00e9 puis Entr\u00e9e (ou clique l'onde pour parler)...")
         self.input.returnPressed.connect(self._submit)
         cl.addWidget(self.input)
-        cl.addStretch(1)
 
-    # ---------------- Chloé ----------------
+    # ---------------- conversation (bulles) ----------------
+    _BUBBLE_STYLES = {
+        "user": ("rgba(56,189,248,26)", "rgba(56,189,248,77)", "#38BDF8"),
+        "chloe": ("rgba(56,232,176,22)", "rgba(56,232,176,60)", "#38E8B0"),
+        "penny": ("rgba(255,107,43,22)", "rgba(255,107,43,60)", "#FF6B2B"),
+        "nova": ("#111116", "rgba(255,255,255,26)", "#8E8E93"),
+    }
+
+    def _chat_add(self, sender, text, kind):
+        bg, border, tag_color = self._BUBBLE_STYLES.get(
+            kind, self._BUBBLE_STYLES["nova"])
+        bubble = QFrame()
+        bubble.setMaximumWidth(370)
+        bubble.setStyleSheet(
+            "QFrame {{ background:{}; border:1px solid {};"
+            " border-radius:9px; }}".format(bg, border))
+        bl = QVBoxLayout(bubble)
+        bl.setContentsMargins(9, 4, 9, 5)
+        bl.setSpacing(1)
+        tag = QLabel(sender)
+        tag.setStyleSheet(
+            "color:{}; font-size:9px; font-weight:600;"
+            " letter-spacing:1px; border:none;".format(tag_color))
+        bl.addWidget(tag)
+        body = QLabel(text)
+        body.setWordWrap(True)
+        body.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        body.setStyleSheet(
+            "font-size:11px; color:rgba(255,255,255,235); border:none;")
+        bl.addWidget(body)
+
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        if kind == "user":
+            sender = "Toi" if sender == "USER" else sender
+            row.addStretch(1)
+            row.addWidget(bubble)
+        else:
+            row.addWidget(bubble)
+            row.addStretch(1)
+        self._chat_lay.insertLayout(self._chat_lay.count() - 1, row)
+        self._bubbles.append((row, bubble))
+        while len(self._bubbles) > self.CHAT_MAX:
+            old_row, old_bubble = self._bubbles.pop(0)
+            self._chat_lay.removeItem(old_row)
+            old_bubble.deleteLater()
+        sb = self.chat_scroll.verticalScrollBar()
+        QTimer.singleShot(0, lambda: sb.setValue(sb.maximum()))
+        return bubble
+
+    def _chat_remove(self, bubble):
+        for i, (row, b) in enumerate(self._bubbles):
+            if b is bubble:
+                self._chat_lay.removeItem(row)
+                b.deleteLater()
+                self._bubbles.pop(i)
+                return
+
+    def update_media_state(self, data):
+        self._media_title = str(data.get("title") or "")
+        self._media_playing = data.get("playing")
+
+    # ---------------- voix (TTS) ----------------
+    def _toggle_voix(self):
+        self._tts_enabled = self.voix_btn.isChecked()
+        self._style_voix_btn()
+
+    def _style_voix_btn(self):
+        if not self._tts_enabled:
+            self.voix_btn.setStyleSheet(
+                "QPushButton { background:#0A0A0C; color:#8E8E93;"
+                " border:1px solid rgba(255,255,255,26);"
+                " border-radius:4px; padding:0 8px; font-size:10px; }")
+        elif self.voix_btn.isChecked():
+            self.voix_btn.setStyleSheet(
+                "QPushButton { background:rgba(56,232,176,51);"
+                " color:#38E8B0; border:1px solid"
+                " rgba(56,232,176,128); border-radius:4px;"
+                " padding:0 8px; font-size:10px; font-weight:600; }")
+        else:
+            self.voix_btn.setStyleSheet(
+                "QPushButton { background:#0A0A0C; color:#8E8E93;"
+                " border:1px solid rgba(255,255,255,26);"
+                " border-radius:4px; padding:0 8px; font-size:10px; }"
+                "QPushButton:hover { color:#FFFFFF; }")
+
+    def _parler(self, texte):
+        if not self._tts_enabled or self._tts_worker is not None:
+            return
+        if not TtsWorker.disponible():
+            return
+        self._tts_worker = TtsWorker(texte, self)
+        self._tts_worker.done.connect(self._on_tts_done)
+        self._tts_worker.failed.connect(self._on_tts_failed)
+        self._tts_worker.start()
+
+    def _on_tts_done(self):
+        if self._tts_worker is not None:
+            self._tts_worker.deleteLater()
+            self._tts_worker = None
+
+    def _on_tts_failed(self, _message):
+        self._on_tts_done()
+
+    # ---------------- Chlo\u00e9 ----------------
     def _set_mode(self, mode):
         self._chloe_mode = mode
         self._style_mode_buttons()
@@ -1878,42 +1542,44 @@ class VoiceTab(QWidget):
 
     def _refresh_chloe_status(self):
         if self.chloe.disponible:
-            self.chloe_status.setText("prête (Ollama local)")
+            self.chloe_status.setText("pr\u00eate (Ollama local)")
             self.chloe_status.setStyleSheet("color:#38E8B0; font-size:10px;")
         else:
             self.chloe_status.setText(
-                "hors ligne — lance importer_chloe.py + Ollama")
+                "hors ligne \u2014 lance importer_chloe.py + Ollama")
             self.chloe_status.setStyleSheet(
                 "color:#8E8E93; font-size:10px;")
 
     def _ask_chloe(self, text):
-        mode = self._chloe_mode if self.chloe.scenario_disponible else "dm"
+        self._chat_add("USER", text, "user")
         if not self.chloe.disponible:
             self._reponse_locale(text)
             return
-        tag = "PENNY" if mode == "scenario" else "CHLO\u00c9"
-        self.tag_lbl.setText(tag)
-        self.tag_lbl.setObjectName(
-            "MonoOrange" if mode == "scenario" else "MonoGreen")
-        self.tag_lbl.style().unpolish(self.tag_lbl)
-        self.tag_lbl.style().polish(self.tag_lbl)
-        self.reply_lbl.setText("Chloé réfléchit...")
-        self._chloe_worker = ChloeWorker(self.chloe, text, mode, self)
+        self._thinking = self._chat_add(
+            "NOVA", "Chlo\u00e9 r\u00e9fl\u00e9chit...", "nova")
+        self._chloe_worker = ChloeWorker(self.chloe, text,
+                                         self._chloe_mode, self)
         self._chloe_worker.replied.connect(self._on_chloe_reply)
         self._chloe_worker.failed.connect(self._on_chloe_fail)
         self._chloe_worker.finished.connect(self._on_chloe_done)
         self._chloe_worker.start()
 
     def _on_chloe_reply(self, tag, texte):
-        self.tag_lbl.setText(tag)
-        self.reply_lbl.setText(texte)
-        self.reply_lbl.setToolTip(texte)
+        if self._thinking is not None:
+            self._chat_remove(self._thinking)
+            self._thinking = None
+        self._chat_add(tag, texte,
+                       "penny" if tag == "PENNY" else "chloe")
+        self._parler(texte)
 
     def _on_chloe_fail(self, message):
-        self.tag_lbl.setText("NOVA")
-        self.reply_lbl.setText(
-            "Chloé hors ligne ({}). Commandes locales actives.".format(
-                message[:80]))
+        if self._thinking is not None:
+            self._chat_remove(self._thinking)
+            self._thinking = None
+        self._chat_add(
+            "NOVA",
+            "Chlo\u00e9 hors ligne ({}). Commandes locales actives.".format(
+                message[:80]), "nova")
 
     def _on_chloe_done(self):
         if self._chloe_worker is not None:
@@ -1921,9 +1587,10 @@ class VoiceTab(QWidget):
             self._chloe_worker = None
 
     def _reponse_locale(self, text):
-        self.tag_lbl.setText("NOVA")
-        self.reply_lbl.setText(
-            "Exécuté pour « {} » — prêt pour la suite.".format(text))
+        self._chat_add(
+            "NOVA",
+            "Ex\u00e9cut\u00e9 pour \u00ab {} \u00bb \u2014 Chlo\u00e9 est hors ligne, "
+            "commandes locales actives.".format(text), "nova")
 
     # ---------------- micro ----------------
     def _toggle_mic(self):
@@ -1954,12 +1621,11 @@ class VoiceTab(QWidget):
     def set_level(self, level):
         self.wave.set_level(level if self._mic_active else 0.0)
 
-    # ---------------- dictée ----------------
+    # ---------------- dict\u00e9e ----------------
     def _start_dictation(self):
         if not self._mic_active or self._voice is not None:
             return
-        self.reply_lbl.setText("J'\u00e9coute...")
-        self.tag_lbl.setText("NOVA")
+        self.status_lbl.setText("J'\u00e9coute...")
         self._voice = VoiceWorker(self)
         self._voice.transcript.connect(self._on_transcript)
         self._voice.failed.connect(self._on_voice_fail)
@@ -1967,11 +1633,11 @@ class VoiceTab(QWidget):
         self._voice.start()
 
     def _on_transcript(self, text):
+        self.status_lbl.setText("")
         self._process(text)
 
     def _on_voice_fail(self, message):
-        self.reply_lbl.setText(message)
-        self.tag_lbl.setText("NOVA")
+        self.status_lbl.setText(message)
 
     def _on_voice_done(self):
         if self._voice is not None:
@@ -1986,39 +1652,36 @@ class VoiceTab(QWidget):
         self.input.clear()
         self._process(text)
 
-    # ---------------- routeur de commandes (maquette) ----------------
+    # ---------------- routeur de commandes ----------------
     def _process(self, text):
         t = (text or "").lower().strip()
         if not t:
             return
         if ("budget" in t or "solde" in t or "argent" in t):
-            self.tag_lbl.setText("BUDGET")
-            self.reply_lbl.setText(self._budget_tab.budget_summary())
+            self._chat_add("BUDGET", self._budget_tab.budget_summary(),
+                           "nova")
         elif ("pause" in t or "lecture" in t or "musique" in t):
-            self._media_tab._media.toggle_play()
-            self.tag_lbl.setText("M\u00c9DIA")
-            state = "Lecture relanc\u00e9e" if not self._media_tab._playing \
+            self._media.toggle_play()
+            state = "Lecture relanc\u00e9e" if self._media_playing is False \
                 else "Mis en pause"
-            self.reply_lbl.setText("{} : {}".format(
-                self._media_tab.source_pill.text(), state))
+            self._chat_add("M\u00c9DIA", "{} : {}".format(
+                self._media_title or "Lecteur Windows", state), "nova")
         elif "suivant" in t:
-            self._media_tab._media.next_track()
-            self.tag_lbl.setText("M\u00c9DIA")
-            self.reply_lbl.setText("Piste suivante : {}".format(
-                self._media_tab.current_title()))
+            self._media.next_track()
+            self._chat_add("M\u00c9DIA", "Piste suivante : {}".format(
+                self._media_title or "en cours"), "nova")
         elif ("pr\u00e9c\u00e9dent" in t or "precedent" in t):
-            self._media_tab._media.prev_track()
-            self.tag_lbl.setText("M\u00c9DIA")
-            self.reply_lbl.setText("Piste pr\u00e9c\u00e9dente : {}".format(
-                self._media_tab.current_title()))
+            self._media.prev_track()
+            self._chat_add("M\u00c9DIA", "Piste pr\u00e9c\u00e9dente : {}".format(
+                self._media_title or "en cours"), "nova")
         elif ("cpu" in t or "ram" in t or "pc" in t):
-            self.tag_lbl.setText("SYST\u00c8ME")
-            self.reply_lbl.setText(
+            self._chat_add(
+                "SYST\u00c8ME",
                 "RAM utilis\u00e9e : {} \u00b7 Mode Jeu actif".format(
-                    self._system_ram()))
+                    self._system_ram()), "nova")
         elif ("m\u00e9t\u00e9o" in t or "meteo" in t):
-            self.tag_lbl.setText("M\u00c9T\u00c9O")
-            self.reply_lbl.setText(self._home_tab.weather_summary())
+            self._chat_add("M\u00c9T\u00c9O",
+                           self._home_tab.weather_summary(), "nova")
         else:
             self._ask_chloe(text)
 
@@ -2088,13 +1751,11 @@ class Drawer(QWidget):
         self.stack = QStackedWidget()
         self.home_tab = HomeTab()
         self.perf_tab = PerfTab()
-        self.media_tab = MediaTab(media)
         self.budget_tab = BudgetTab(budget)
         self.shelf_tab = ShelfTab()
-        self.voice_tab = VoiceTab(self.budget_tab, self.media_tab,
-                                  self.home_tab)
-        for tab in (self.home_tab, self.perf_tab, self.media_tab,
-                    self.budget_tab, self.shelf_tab, self.voice_tab):
+        self.voice_tab = VoiceTab(self.budget_tab, media, self.home_tab)
+        for tab in (self.home_tab, self.perf_tab, self.budget_tab,
+                    self.shelf_tab, self.voice_tab):
             self.stack.addWidget(tab)
         root.addWidget(self.stack, 1)
 

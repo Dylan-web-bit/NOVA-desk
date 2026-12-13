@@ -38,6 +38,7 @@ PANEL_SIZE = (560, 288)   # tiroir ouvert colle au bord haut
 EXPANDED = (560, 296)     # fenetre = tiroir + 8px d'ombre en bas
 RADIUS = 999              # coins inferieurs pilule du point minimal
 PANEL_RADIUS = 18         # coins inferieurs du tiroir
+LEAVE_DELAY = 100         # repli auto 0,1 s apres sortie souris
 NOTCH_EDGE = QColor(56, 189, 248, 140)     # rgba(56,189,248,0.55)
 NOTCH_EDGE_HOVER = QColor("#38BDF8")
 NOTCH_BG = QColor("#05070C")
@@ -155,6 +156,7 @@ class HudWindow(QWidget):
         self.pill.installEventFilter(self)
 
         self.drawer = Drawer(self.budget, self._media, self)
+        self._media.updated.connect(self._on_media_state)
         self.drawer.setGeometry(0, 0, *PANEL_SIZE)
         self.drawer.hide()
         self.drawer.pin_changed.connect(self._set_pin)
@@ -341,6 +343,9 @@ class HudWindow(QWidget):
         self.drawer.perf_tab.update_stats(data)
         self.drawer.set_battery(data)
 
+    def _on_media_state(self, data):
+        self.drawer.voice_tab.update_media_state(data)
+
     def _on_level(self, level):
         self.drawer.voice_tab.set_level(level)
 
@@ -397,7 +402,7 @@ class HudWindow(QWidget):
 
     def leaveEvent(self, event):
         if self.expanded and not self._pinned:
-            self._collapse_timer.start(200)
+            self._collapse_timer.start(LEAVE_DELAY)
         self.update()
         super().leaveEvent(event)
 

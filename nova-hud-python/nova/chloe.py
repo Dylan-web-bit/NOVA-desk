@@ -26,6 +26,11 @@ try:
 except ImportError:
     requests = None
 
+try:
+    import pyttsx3
+except ImportError:
+    pyttsx3 = None
+
 from PySide6.QtCore import QThread, Signal
 
 OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 280,
@@ -472,3 +477,58 @@ class ChloeWorker(QThread):
             self.replied.emit(tag, reponse)
         except Exception as e:
             self.failed.emit(str(e))
+
+
+# ------------------------------------------------------------
+# Voix (TTS) : Chloé / Penny parlent en même temps qu'elles
+# écrivent. pyttsx3 = moteur Windows SAPI5 hors ligne.
+# Un nouveau moteur est créé dans le thread à chaque phrase
+# (obligatoire : SAPI5 ne supporte pas d'être partagé).
+# ------------------------------------------------------------
+class TtsWorker(QThread):
+    done = Signal()
+    failed = Signal(str)
+
+    def __init__(self, text, parent=None):
+        super().__init__(parent)
+        self._text = text
+
+    @staticmethod
+    def disponible():
+        return pyttsx3 is not None
+
+    @staticmethod
+    def _voix_francaise(engine):
+        try:
+            for v in engine.getProperty("voices"):
+                nom = (getattr(v, "name", "") or "").lower()
+                vid = (getattr(v, "id", "") or "").lower()
+                if "french" in nom or "french" in vid \
+                        or vid.startswith("fr") or "fr-fr" in vid:
+                    return v
+        except Exception:
+            pass
+        return None
+
+    def run(self):
+        if pyttsx3 is None:
+            self.failed.emit("pyttsx3 non install\u00e9")
+            return
+        engine = None
+        try:
+            engine = pyttsx3.init()
+            voix = self._voix_francaise(engine)
+            if voix is not None:
+                engine.setProperty("voice", voix.id)
+            engine.setProperty("rate", 175)
+            engine.say(self._text)
+            engine.runAndWait()
+            self.done.emit()
+        except Exception as e:
+            self.failed.emit(str(e))
+        finally:
+            try:
+                if engine is not None:
+                    engine.stop()
+            except Exception:
+                pass
