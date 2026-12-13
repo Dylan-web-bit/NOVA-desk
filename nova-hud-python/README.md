@@ -72,8 +72,44 @@ Si PowerShell bloque l'activation du venv :
    clic = ouvrir, × = retirer, **Vider**.
 6. **NOVA** — bouton **Micro Actif / Micro Coupé**, onde sonore 38 barres
    dégradées bleu→émeraude (cliquer l'onde = dicter en fr-FR), réponse avec
-   tag d'action (BUDGET / MÉDIA / SYSTÈME / MÉTÉO / NOVA), champ texte
+   tag d'action (BUDGET / MÉDIA / SYSTÈME / MÉTÉO / CHLOÉ / PENNY), champ texte
    Entrée pour commander.
+
+## Chloé dans NOVA (assistant IA local, optionnel)
+
+L'onglet NOVA peut répondre avec **ton bot Chloé** (mêmes comportements DM
+et de scénario que ton `BOT.py`) en passant par **ton modèle Ollama local** —
+sans Discord, sans modifier ton bot :
+
+1. Récupère le modèle : lance Ollama (appli ou `ollama serve`). Ton bot
+   utilise déjà le modèle, donc rien à télécharger.
+2. Importe une seule fois les personas depuis ton bot :
+
+   ```powershell
+   cd nova-hud-python
+   python importer_chloe.py "C:\chemin\vers\BOT.py"
+   ```
+
+   Ça écrit `%LOCALAPPDATA%\NovaHud\chloe.json` (modèle + serveur) et
+   `chloe_personas.json` (prompt DM Chloé, prompt scénario Penny, rappels
+   et réponses de secours). **Tes prompts restent sur ton PC** — rien n'est
+   copié dans ce dépôt.
+3. Relance NOVA : la ligne **Chloé : prête (Ollama local)** apparaît.
+   Boutons **DM / SCÉNARIO** pour choisir la persona (Chloé = DM, Penny =
+   scénario). Les préfixes du bot marchent : `$ + = & !` en mode DM.
+
+Comportement :
+
+- Les **commandes PC** (budget, pause, suivant, précédent, CPU/RAM, météo)
+  restent gérées en local, même quand Chloé est active.
+- Tout le reste part à **Chloé** (réponse dans le même cadre, tag **CHLOÉ**
+  ou **PENNY**, 10–60 s selon ton GPU/CPU, la barre d'entrée reste utilisable).
+- **Ollama éteint ?** NOVA affiche « Chloé hors ligne » et garde ses
+  réponses locales. Aucun blocage.
+- L'historique de conversation est sauvegardé localement dans
+  `%LOCALAPPDATA%\NovaHud\chloe_history.json` (40 derniers échanges par
+  mode) — il ne quitte jamais ton PC.
+- Le bot Discord d'origine continue de fonctionner exactement comme avant.
 
 
 ## Structure

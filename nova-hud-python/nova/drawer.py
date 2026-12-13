@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
                                QSlider, QStackedWidget, QVBoxLayout,
                                QWidget)
 
+from nova.chloe import ChloeBrain, ChloeWorker
 from nova.eyes_widget import NovaLogo
 from nova.voice import VoiceWorker, WaveWidget
 from nova.win_tools import boost_ram
@@ -1759,6 +1760,9 @@ class VoiceTab(QWidget):
         self._home_tab = home_tab
         self._mic_active = True
         self._voice = None
+        self.chloe = ChloeBrain()
+        self._chloe_mode = "dm"
+        self._chloe_worker = None
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -1781,6 +1785,34 @@ class VoiceTab(QWidget):
         self.mic_btn.clicked.connect(self._toggle_mic)
         top.addWidget(self.mic_btn)
         cl.addLayout(top)
+
+        # --- ligne 1bis : Chloé — modes DM / Scénario ---
+        chloe_row = QHBoxLayout()
+        chloe_row.setSpacing(6)
+        self.chloe_lbl = QLabel("Chloé :")
+        self.chloe_lbl.setObjectName("Muted")
+        chloe_row.addWidget(self.chloe_lbl)
+        self.chloe_status = QLabel("hors ligne")
+        self.chloe_status.setObjectName("Tiny")
+        chloe_row.addWidget(self.chloe_status)
+        chloe_row.addStretch(1)
+        self._mode_group = QButtonGroup(self)
+        self.mode_dm_btn = QPushButton("DM")
+        self.mode_scen_btn = QPushButton("SC\u00c9NARIO")
+        for b in (self.mode_dm_btn, self.mode_scen_btn):
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFixedHeight(18)
+            self._mode_group.addButton(b)
+        self.mode_dm_btn.setChecked(True)
+        self.mode_dm_btn.clicked.connect(lambda: self._set_mode("dm"))
+        self.mode_scen_btn.clicked.connect(
+            lambda: self._set_mode("scenario"))
+        self._style_mode_buttons()
+        chloe_row.addWidget(self.mode_dm_btn)
+        chloe_row.addWidget(self.mode_scen_btn)
+        cl.addLayout(chloe_row)
+        self._refresh_chloe_status()
 
         # --- ligne 2 : onde sonore ---
         wave_box = QFrame()
@@ -1822,6 +1854,76 @@ class VoiceTab(QWidget):
         self.input.returnPressed.connect(self._submit)
         cl.addWidget(self.input)
         cl.addStretch(1)
+
+    # ---------------- Chloé ----------------
+    def _set_mode(self, mode):
+        self._chloe_mode = mode
+        self._style_mode_buttons()
+
+    def _style_mode_buttons(self):
+        for b, mode in ((self.mode_dm_btn, "dm"),
+                        (self.mode_scen_btn, "scenario")):
+            if b.isChecked() and self._chloe_mode == mode:
+                b.setStyleSheet(
+                    "QPushButton { background:rgba(56,189,248,51);"
+                    " color:#38BDF8; border:1px solid"
+                    " rgba(56,189,248,128); border-radius:4px;"
+                    " padding:0 8px; font-size:10px; font-weight:600; }")
+            else:
+                b.setStyleSheet(
+                    "QPushButton { background:#0A0A0C; color:#8E8E93;"
+                    " border:1px solid rgba(255,255,255,26);"
+                    " border-radius:4px; padding:0 8px; font-size:10px; }"
+                    "QPushButton:hover { color:#FFFFFF; }")
+
+    def _refresh_chloe_status(self):
+        if self.chloe.disponible:
+            self.chloe_status.setText("prête (Ollama local)")
+            self.chloe_status.setStyleSheet("color:#38E8B0; font-size:10px;")
+        else:
+            self.chloe_status.setText(
+                "hors ligne — lance importer_chloe.py + Ollama")
+            self.chloe_status.setStyleSheet(
+                "color:#8E8E93; font-size:10px;")
+
+    def _ask_chloe(self, text):
+        mode = self._chloe_mode if self.chloe.scenario_disponible else "dm"
+        if not self.chloe.disponible:
+            self._reponse_locale(text)
+            return
+        tag = "PENNY" if mode == "scenario" else "CHLO\u00c9"
+        self.tag_lbl.setText(tag)
+        self.tag_lbl.setObjectName(
+            "MonoOrange" if mode == "scenario" else "MonoGreen")
+        self.tag_lbl.style().unpolish(self.tag_lbl)
+        self.tag_lbl.style().polish(self.tag_lbl)
+        self.reply_lbl.setText("Chloé réfléchit...")
+        self._chloe_worker = ChloeWorker(self.chloe, text, mode, self)
+        self._chloe_worker.replied.connect(self._on_chloe_reply)
+        self._chloe_worker.failed.connect(self._on_chloe_fail)
+        self._chloe_worker.finished.connect(self._on_chloe_done)
+        self._chloe_worker.start()
+
+    def _on_chloe_reply(self, tag, texte):
+        self.tag_lbl.setText(tag)
+        self.reply_lbl.setText(texte)
+        self.reply_lbl.setToolTip(texte)
+
+    def _on_chloe_fail(self, message):
+        self.tag_lbl.setText("NOVA")
+        self.reply_lbl.setText(
+            "Chloé hors ligne ({}). Commandes locales actives.".format(
+                message[:80]))
+
+    def _on_chloe_done(self):
+        if self._chloe_worker is not None:
+            self._chloe_worker.deleteLater()
+            self._chloe_worker = None
+
+    def _reponse_locale(self, text):
+        self.tag_lbl.setText("NOVA")
+        self.reply_lbl.setText(
+            "Exécuté pour « {} » — prêt pour la suite.".format(text))
 
     # ---------------- micro ----------------
     def _toggle_mic(self):
@@ -1918,10 +2020,7 @@ class VoiceTab(QWidget):
             self.tag_lbl.setText("M\u00c9T\u00c9O")
             self.reply_lbl.setText(self._home_tab.weather_summary())
         else:
-            self.tag_lbl.setText("NOVA")
-            self.reply_lbl.setText(
-                "Ex\u00e9cut\u00e9 pour \u00ab {} \u00bb \u2014 pr\u00eat "
-                "pour la suite.".format(text))
+            self._ask_chloe(text)
 
     @staticmethod
     def _system_ram():
