@@ -14,18 +14,20 @@
 # - Budget : saisie + entree, devise Ar/$/e (base Ariary),
 #   courbe interactive : clic gauche = point, clic droit x2
 #   = comparaison ; tendance >= -> En hausse
-# - Etagere : grille 3 colonnes, drag & drop, Vider
-# - NOVA : conversation a bulles avec Chloé / Penny (DM /
-#   Scénario), reponse ecrite + voix TTS (pyttsx3) en meme
+# - Etagere : grille 3 colonnes, drag & drop, Vider,
+#   + raccourci "Lancer Ollama" (serveur + modele verifie)
+# - NOVA : interface epuree (boutons DM / Scénario, bulles,
+#   saisie) ; reponse ecrite + voix TTS (pyttsx3) en meme
 #   temps, commandes PC locales (budget, media, systeme,
 #   meteo) routees avant Chloé, repli hors ligne
 # - Dock : pilule #121216, boutons ronds 30px, active blanc
 # ============================================================
 import os
+import shutil
 import subprocess
 import sys
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QThread, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QLinearGradient, QPainter,
                            QPainterPath, QPen)
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
@@ -36,7 +38,6 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
 
 from nova.chloe import ChloeBrain, ChloeWorker, TtsWorker
 from nova.eyes_widget import NovaLogo
-from nova.voice import VoiceWorker, WaveWidget
 from nova.win_tools import boost_ram
 
 try:
@@ -1113,6 +1114,39 @@ class BudgetTab(QWidget):
 # ============================================================
 # ONGLET 5 : ETAGERE A FICHIERS
 # ============================================================
+class OllamaCheckWorker(QThread):
+    """Verifie en fond que le serveur Ollama tourne et que le
+    modele de Chloé / Penny est bien présent (GET /api/tags)."""
+    checked = Signal(bool, str, bool)   # (en marche, message, modele pret)
+
+    def __init__(self, brain, parent=None):
+        super().__init__(parent)
+        self._brain = brain
+
+    def run(self):
+        from nova.chloe import requests
+        host = str(self._brain.config.get("host") or "").rstrip("/")
+        modele = str(self._brain.config.get("model") or "")
+        if not requests or not host:
+            self.checked.emit(False, "", False)
+            return
+        try:
+            r = requests.get(host + "/api/tags", timeout=2)
+            noms = [str(m.get("name") or "")
+                    for m in (r.json().get("models") or [])]
+        except Exception:
+            self.checked.emit(False, "", False)
+            return
+        base = modele.split(":")[0]
+        pret = bool(modele) and any(
+            m == modele or (base and m.startswith(base + ":"))
+            for m in noms)
+        if pret:
+            self.checked.emit(True, "en marche \u00b7 mod\u00e8le pr\u00eat", True)
+        else:
+            self.checked.emit(True, "en marche \u00b7 mod\u00e8le ABSENT", False)
+
+
 class ShelfTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1166,6 +1200,29 @@ class ShelfTab(QWidget):
         clear.clicked.connect(self._clear)
         foot.addWidget(clear)
         zlay.addLayout(foot)
+
+        zlay.addWidget(_hsep())
+        ollama_row = QHBoxLayout()
+        ollama_row.setSpacing(6)
+        ol = QLabel("OLLAMA (Chlo\u00e9 & Penny)")
+        ol.setObjectName("CardLabel")
+        ollama_row.addWidget(ol)
+        self.ollama_status = QLabel("v\u00e9rification...")
+        self.ollama_status.setObjectName("Tiny")
+        ollama_row.addWidget(self.ollama_status)
+        ollama_row.addStretch(1)
+        self.ollama_btn = QPushButton("Lancer Ollama")
+        self.ollama_btn.setObjectName("RoundBtn")
+        self.ollama_btn.setCursor(Qt.PointingHandCursor)
+        self.ollama_btn.setToolTip(
+            "D\u00e9marre le serveur Ollama (n\u00e9cessaire pour Chlo\u00e9 et "
+            "Penny), puis v\u00e9rifie que ton mod\u00e8le est bien l\u00e0")
+        self.ollama_btn.clicked.connect(self._ollama_lancer)
+        ollama_row.addWidget(self.ollama_btn)
+        zlay.addLayout(ollama_row)
+
+        self._ollama_worker = None
+        QTimer.singleShot(800, self._ollama_verifier)
 
         self.setAcceptDrops(True)
         self._render()
@@ -1230,6 +1287,57 @@ class ShelfTab(QWidget):
         except OSError:
             pass
 
+    # ---------------- raccourci Ollama ----------------
+    def _ollama_verifier(self):
+        if self._ollama_worker is not None:
+            return
+        self._ollama_worker = OllamaCheckWorker(ChloeBrain(), self)
+        self._ollama_worker.checked.connect(self._on_ollama_checked)
+        self._ollama_worker.finished.connect(self._on_ollama_done)
+        self._ollama_worker.start()
+
+    def _on_ollama_checked(self, en_marche, message, modele_pret):
+        if not en_marche:
+            self.ollama_status.setText("\u00e9teint \u2014 clique Lancer Ollama")
+            self.ollama_status.setStyleSheet(
+                "color:#8E8E93; font-size:10px;")
+        elif modele_pret:
+            self.ollama_status.setText(message)
+            self.ollama_status.setStyleSheet(
+                "color:#38E8B0; font-size:10px;")
+        else:
+            self.ollama_status.setText(message)
+            self.ollama_status.setToolTip(
+                "Le serveur tourne mais ton mod\u00e8le n'est pas trouv\u00e9. "
+                "Dans un terminal : ollama pull <nom-du-modele>")
+            self.ollama_status.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
+
+    def _on_ollama_done(self):
+        if self._ollama_worker is not None:
+            self._ollama_worker.deleteLater()
+            self._ollama_worker = None
+
+    def _ollama_lancer(self):
+        exe = shutil.which("ollama")
+        if exe is None:
+            self.ollama_status.setText(
+                "Ollama non install\u00e9 \u2014 ollama.com/download")
+            self.ollama_status.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
+            return
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        try:
+            subprocess.Popen([exe, "serve"], creationflags=flags,
+                             stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError as e:
+            self.ollama_status.setText(
+                "impossible de lancer : {}".format(e))
+            return
+        self.ollama_status.setText("d\u00e9marrage...")
+        QTimer.singleShot(3000, self._ollama_verifier)
+
     # ---------------- rendu grille 3 colonnes ----------------
     def _render(self):
         while self.grid.count():
@@ -1285,10 +1393,10 @@ class ShelfTab(QWidget):
 
 # ============================================================
 # ONGLET 5 : NOVA - CHAT AVEC CHLOE / PENNY (ecrit + voix)
+# Interface epuree : boutons DM / SCENARIO en haut, bulles sur
+# tout l'espace, saisie en bas. La voix (TTS) est automatique.
 # ============================================================
 class VoiceTab(QWidget):
-    listening_changed = Signal(bool)
-
     CHAT_MAX = 40
 
     def __init__(self, budget_tab, media, home_tab, parent=None):
@@ -1298,13 +1406,10 @@ class VoiceTab(QWidget):
         self._home_tab = home_tab
         self._media_title = ""
         self._media_playing = None
-        self._mic_active = True
-        self._voice = None
         self.chloe = ChloeBrain()
         self._chloe_mode = "dm"
         self._chloe_worker = None
         self._tts_worker = None
-        self._tts_enabled = TtsWorker.disponible()
         self._thinking = None
         self._bubbles = []
 
@@ -1315,85 +1420,28 @@ class VoiceTab(QWidget):
         lay.addWidget(card)
         cl.setSpacing(6)
 
-        # --- ligne 1 : statut + micro + voix ---
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        self.dot = QLabel("\u25cf")
-        self.dot.setStyleSheet("color:#38BDF8; font-size:10px;")
-        top.addWidget(self.dot)
-        vt = QLabel("Chlo\u00e9 & Penny")
-        vt.setStyleSheet("font-size:12px; font-weight:500; color:#FFFFFF;")
-        top.addWidget(vt)
-        self.status_lbl = QLabel("")
-        self.status_lbl.setObjectName("Tiny")
-        top.addWidget(self.status_lbl)
-        top.addStretch(1)
-        self.voix_btn = QPushButton("Voix : ON" if self._tts_enabled
-                                    else "Voix : OFF")
-        self.voix_btn.setCheckable(True)
-        self.voix_btn.setChecked(self._tts_enabled)
-        self.voix_btn.setEnabled(self._tts_enabled)
-        self.voix_btn.setCursor(Qt.PointingHandCursor)
-        self.voix_btn.setFixedHeight(18)
-        self.voix_btn.setToolTip(
-            "Chlo\u00e9 / Penny parlent en m\u00eame temps qu'elles \u00e9crivent"
-            if self._tts_enabled else
-            "Voix indisponible : installer pyttsx3 (pip install pyttsx3)")
-        self.voix_btn.clicked.connect(self._toggle_voix)
-        self._style_voix_btn()
-        top.addWidget(self.voix_btn)
-        self.mic_btn = QPushButton("Micro Actif")
-        self.mic_btn.setObjectName("MicBtn")
-        self.mic_btn.setCursor(Qt.PointingHandCursor)
-        self.mic_btn.clicked.connect(self._toggle_mic)
-        top.addWidget(self.mic_btn)
-        cl.addLayout(top)
-
-        # --- ligne 2 : Chlo\u00e9 - modes DM / Sc\u00e9nario ---
-        chloe_row = QHBoxLayout()
-        chloe_row.setSpacing(6)
-        self.chloe_lbl = QLabel("Chlo\u00e9 :")
-        self.chloe_lbl.setObjectName("Muted")
-        chloe_row.addWidget(self.chloe_lbl)
-        self.chloe_status = QLabel("hors ligne")
-        self.chloe_status.setObjectName("Tiny")
-        chloe_row.addWidget(self.chloe_status)
-        chloe_row.addStretch(1)
-        self._mode_group = QButtonGroup(self)
+        # --- ligne 1 : modes DM / Scenario ---
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(6)
         self.mode_dm_btn = QPushButton("DM")
         self.mode_scen_btn = QPushButton("SC\u00c9NARIO")
+        self._mode_group = QButtonGroup(self)
         for b in (self.mode_dm_btn, self.mode_scen_btn):
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
-            b.setFixedHeight(18)
+            b.setFixedHeight(20)
             self._mode_group.addButton(b)
         self.mode_dm_btn.setChecked(True)
         self.mode_dm_btn.clicked.connect(lambda: self._set_mode("dm"))
         self.mode_scen_btn.clicked.connect(
             lambda: self._set_mode("scenario"))
         self._style_mode_buttons()
-        chloe_row.addWidget(self.mode_dm_btn)
-        chloe_row.addWidget(self.mode_scen_btn)
-        cl.addLayout(chloe_row)
-        self._refresh_chloe_status()
+        mode_row.addStretch(1)
+        mode_row.addWidget(self.mode_dm_btn)
+        mode_row.addWidget(self.mode_scen_btn)
+        cl.addLayout(mode_row)
 
-        # --- ligne 3 : onde sonore ---
-        wave_box = QFrame()
-        wave_box.setFixedHeight(40)
-        wave_box.setStyleSheet(
-            "QFrame { background:#0A0A0C;"
-            " border:1px solid rgba(255,255,255,15); border-radius:8px; }")
-        wb_lay = QVBoxLayout(wave_box)
-        wb_lay.setContentsMargins(8, 2, 8, 2)
-        self.wave = WaveWidget()
-        self.wave.set_rest_style(mic_active=True)
-        self.wave.mouseReleaseEvent = (lambda event:
-                                       self._start_dictation())
-        self.wave.setToolTip("Cliquer l'onde pour parler \u00e0 NOVA")
-        wb_lay.addWidget(self.wave)
-        cl.addWidget(wave_box)
-
-        # --- ligne 4 : zone de conversation (bulles) ---
+        # --- ligne 2 : conversation (bulles, tout l'espace) ---
         self.chat_scroll = QScrollArea()
         self.chat_scroll.setWidgetResizable(True)
         self.chat_scroll.setStyleSheet(
@@ -1408,10 +1456,10 @@ class VoiceTab(QWidget):
         self.chat_scroll.setWidget(chat_body)
         cl.addWidget(self.chat_scroll, 1)
 
-        # --- ligne 5 : saisie texte ---
+        # --- ligne 3 : saisie texte ---
         self.input = QLineEdit()
         self.input.setPlaceholderText(
-            "\u00c9crire \u00e0 Chlo\u00e9 puis Entr\u00e9e (ou clique l'onde pour parler)...")
+            "\u00c9crire \u00e0 Chlo\u00e9 puis Entr\u00e9e...")
         self.input.returnPressed.connect(self._submit)
         cl.addWidget(self.input)
 
@@ -1477,32 +1525,9 @@ class VoiceTab(QWidget):
         self._media_title = str(data.get("title") or "")
         self._media_playing = data.get("playing")
 
-    # ---------------- voix (TTS) ----------------
-    def _toggle_voix(self):
-        self._tts_enabled = self.voix_btn.isChecked()
-        self._style_voix_btn()
-
-    def _style_voix_btn(self):
-        if not self._tts_enabled:
-            self.voix_btn.setStyleSheet(
-                "QPushButton { background:#0A0A0C; color:#8E8E93;"
-                " border:1px solid rgba(255,255,255,26);"
-                " border-radius:4px; padding:0 8px; font-size:10px; }")
-        elif self.voix_btn.isChecked():
-            self.voix_btn.setStyleSheet(
-                "QPushButton { background:rgba(56,232,176,51);"
-                " color:#38E8B0; border:1px solid"
-                " rgba(56,232,176,128); border-radius:4px;"
-                " padding:0 8px; font-size:10px; font-weight:600; }")
-        else:
-            self.voix_btn.setStyleSheet(
-                "QPushButton { background:#0A0A0C; color:#8E8E93;"
-                " border:1px solid rgba(255,255,255,26);"
-                " border-radius:4px; padding:0 8px; font-size:10px; }"
-                "QPushButton:hover { color:#FFFFFF; }")
-
+    # ---------------- voix (TTS, automatique) ----------------
     def _parler(self, texte):
-        if not self._tts_enabled or self._tts_worker is not None:
+        if self._tts_worker is not None:
             return
         if not TtsWorker.disponible():
             return
@@ -1532,23 +1557,13 @@ class VoiceTab(QWidget):
                     "QPushButton { background:rgba(56,189,248,51);"
                     " color:#38BDF8; border:1px solid"
                     " rgba(56,189,248,128); border-radius:4px;"
-                    " padding:0 8px; font-size:10px; font-weight:600; }")
+                    " padding:0 10px; font-size:11px; font-weight:600; }")
             else:
                 b.setStyleSheet(
                     "QPushButton { background:#0A0A0C; color:#8E8E93;"
                     " border:1px solid rgba(255,255,255,26);"
-                    " border-radius:4px; padding:0 8px; font-size:10px; }"
+                    " border-radius:4px; padding:0 10px; font-size:11px; }"
                     "QPushButton:hover { color:#FFFFFF; }")
-
-    def _refresh_chloe_status(self):
-        if self.chloe.disponible:
-            self.chloe_status.setText("pr\u00eate (Ollama local)")
-            self.chloe_status.setStyleSheet("color:#38E8B0; font-size:10px;")
-        else:
-            self.chloe_status.setText(
-                "hors ligne \u2014 lance importer_chloe.py + Ollama")
-            self.chloe_status.setStyleSheet(
-                "color:#8E8E93; font-size:10px;")
 
     def _ask_chloe(self, text):
         self._chat_add("USER", text, "user")
@@ -1578,7 +1593,8 @@ class VoiceTab(QWidget):
             self._thinking = None
         self._chat_add(
             "NOVA",
-            "Chlo\u00e9 hors ligne ({}). Commandes locales actives.".format(
+            "Chlo\u00e9 hors ligne ({}). Commandes locales actives \u2014 "
+            "lance Ollama depuis l'onglet \u00c9tag\u00e8re.".format(
                 message[:80]), "nova")
 
     def _on_chloe_done(self):
@@ -1591,58 +1607,6 @@ class VoiceTab(QWidget):
             "NOVA",
             "Ex\u00e9cut\u00e9 pour \u00ab {} \u00bb \u2014 Chlo\u00e9 est hors ligne, "
             "commandes locales actives.".format(text), "nova")
-
-    # ---------------- micro ----------------
-    def _toggle_mic(self):
-        self._mic_active = not self._mic_active
-        self._apply_mic_style()
-        self.wave.set_rest_style(mic_active=self._mic_active)
-        self.listening_changed.emit(self._mic_active)
-
-    def _apply_mic_style(self):
-        if self._mic_active:
-            self.mic_btn.setText("Micro Actif")
-            self.mic_btn.setStyleSheet(
-                "QPushButton { background:#38BDF8; color:#05101A;"
-                " border:none; border-radius:9px; padding:1px 10px;"
-                " font-size:11px; font-weight:600; }")
-            self.dot.setStyleSheet("color:#38BDF8; font-size:10px;")
-        else:
-            self.mic_btn.setText("Micro Coup\u00e9")
-            self.mic_btn.setStyleSheet(
-                "QPushButton { background:rgba(255,255,255,26);"
-                " color:#FFFFFF; border:none; border-radius:9px;"
-                " padding:1px 10px; font-size:11px; font-weight:600; }")
-            self.dot.setStyleSheet("color:#8E8E93; font-size:10px;")
-
-    def set_active(self, on):
-        pass
-
-    def set_level(self, level):
-        self.wave.set_level(level if self._mic_active else 0.0)
-
-    # ---------------- dict\u00e9e ----------------
-    def _start_dictation(self):
-        if not self._mic_active or self._voice is not None:
-            return
-        self.status_lbl.setText("J'\u00e9coute...")
-        self._voice = VoiceWorker(self)
-        self._voice.transcript.connect(self._on_transcript)
-        self._voice.failed.connect(self._on_voice_fail)
-        self._voice.finished.connect(self._on_voice_done)
-        self._voice.start()
-
-    def _on_transcript(self, text):
-        self.status_lbl.setText("")
-        self._process(text)
-
-    def _on_voice_fail(self, message):
-        self.status_lbl.setText(message)
-
-    def _on_voice_done(self):
-        if self._voice is not None:
-            self._voice.deleteLater()
-            self._voice = None
 
     # ---------------- saisie texte ----------------
     def _submit(self):
@@ -1701,7 +1665,6 @@ class VoiceTab(QWidget):
 # ============================================================
 class Drawer(QWidget):
     pin_changed = Signal(bool)
-    listening_changed = Signal(bool)
     city_requested = Signal(str)
     closed = Signal()
 
@@ -1780,7 +1743,6 @@ class Drawer(QWidget):
 
         self._select_tab(0)
         self.home_tab.city_requested.connect(self.city_requested)
-        self.voice_tab.listening_changed.connect(self.listening_changed)
 
     # ---------------- navigation ----------------
     def _select_tab(self, index):

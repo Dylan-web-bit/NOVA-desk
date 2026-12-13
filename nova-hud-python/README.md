@@ -64,14 +64,19 @@ Si PowerShell bloque l'activation du venv :
    (Augmentation/Diminution), badge En hausse / En baisse, Reset,
    sauvegarde JSON locale (reset auto chaque jour).
 4. **Étagère** — glisser-déposer (ou **+ Ajouter**), grille 3 colonnes,
-   clic = ouvrir, × = retirer, **Vider**.
-5. **NOVA** — **vrai chat à bulles** : tes messages à droite (bulle bleue),
-   les réponses de **Chloé / Penny** à gauche (vert = Chloé, orange = Penny)
-   **écrites ET lues à voix haute en même temps** (TTS Windows hors ligne,
-   bouton **Voix : ON/OFF**), onde sonore 38 barres dégradées bleu→émeraude
-   (cliquer l'onde = dicter en fr-FR), champ texte Entrée pour écrire.
-   Les commandes PC (solde, pause, suivant, précédent, CPU/RAM, météo)
-   restent gérées en local et répondent aussi en bulle.
+   clic = ouvrir, × = retirer, **Vider** — et en bas le raccourci
+   **OLLAMA (Chloé & Penny)** : bouton **Lancer Ollama** qui démarre le
+   serveur (`ollama serve`, sans fenêtre noire) puis vérifie tout seul que
+   ton modèle est bien là (statut **en marche · modèle prêt** en vert,
+   **modèle ABSENT** en orange si le modèle manque).
+5. **NOVA** — **interface épurée pour le chat** : juste les boutons
+   **DM / SCÉNARIO** en haut, puis **tout l'espace pour les messages** :
+   tes bulles à droite (bleues), les réponses de **Chloé / Penny** à gauche
+   (vert = Chloé, orange = Penny), **écrites ET lues à voix haute en même
+   temps** (TTS Windows hors ligne, voix française, automatique — plus de
+   bouton, plus d'onde, plus de statut), champ texte en bas. Les commandes
+   PC (solde, pause, suivant, précédent, CPU/RAM, météo) restent gérées en
+   local et répondent aussi en bulle.
 
 ## Chloé dans NOVA (assistant IA local, optionnel)
 
@@ -92,9 +97,11 @@ sans Discord, sans modifier ton bot :
    `chloe_personas.json` (prompt DM Chloé, prompt scénario Penny, rappels
    et réponses de secours). **Tes prompts restent sur ton PC** — rien n'est
    copié dans ce dépôt.
-3. Relance NOVA : la ligne **Chloé : prête (Ollama local)** apparaît.
-   Boutons **DM / SCÉNARIO** pour choisir la persona (Chloé = DM, Penny =
-   scénario). Les préfixes du bot marchent : `$ + = & !` en mode DM.
+3. Relance NOVA : dans l'onglet **Étagère**, la ligne **OLLAMA (Chloé &
+   Penny)** affiche **en marche · modèle prêt** en vert quand tout est bon.
+   Dans l'onglet **NOVA**, boutons **DM / SCÉNARIO** pour choisir la persona
+   (Chloé = DM, Penny = scénario). Les préfixes du bot marchent :
+   `$ + = & !` en mode DM.
 
 Comportement :
 
@@ -105,8 +112,10 @@ Comportement :
 - **Voix** : dès que Chloé/Penny écrit sa réponse, elle la **dit à voix
   haute** en même temps (moteur Windows SAPI5 via pyttsx3, hors ligne, voix
   française choisie automatiquement). Bouton **Voix : ON/OFF** pour couper.
-- **Ollama éteint ?** NOVA affiche « Chloé hors ligne » et garde ses
-  réponses locales. Aucun blocage.
+- **Ollama éteint ?** Va dans l'onglet **Étagère** et clique
+  **Lancer Ollama** : le serveur démarre en fond (aucune fenêtre noire) et
+  NOVA vérifie que ton modèle est bien là. Tu peux aussi relancer NOVA et
+  réécrire : il réessaie à chaque message, sans blocage.
 - L'historique de conversation est sauvegardé localement dans
   `%LOCALAPPDATA%\NovaHud\chloe_history.json` (40 derniers échanges par
   mode) — il ne quitte jamais ton PC.
@@ -164,7 +173,15 @@ marchent pareil que la version Python.
   NOVA, et NOVA affiche le titre en cours dans la bulle de réponse.
 - **Voix (TTS)** : nécessite `pyttsx3` (installé avec requirements.txt).
   Si aucune voix française n'est installée dans Windows (Paramètres →
-  Heure et langue → Voix), Windows parle avec sa voix par défaut.
+  Heure et langue → Voix), Windows parle avec sa voix par défaut. La voix
+  est **automatique** : plus de bouton ON/OFF, Chloé/Penny parlent dès
+  qu'elles écrivent.
+- **Dictée vocale retirée** (à ta demande) : l'onglet NOVA est maintenant
+  en **texte uniquement** — tu écris, elle répond à l'écrit et à la voix.
+- **Raccourci Ollama** : le bouton lance `ollama serve` en fond. Si tu
+  préfères l'application Ollama, lance-la normalement — le bouton
+  détecte alors « en marche » et ne lance rien de plus. Si le modèle est
+  marqué ABSENT : `ollama pull <nom-du-modele>` dans un terminal.
 - **Horloge France** : utilise le fuseau Europe/Paris via `tzdata`
   (installé avec requirements.txt). Sans tzdata, repli sur **UTC+1 fixe**
   (heure d'hiver) et NOVA l'indique honnêtement à côté de l'horloge.

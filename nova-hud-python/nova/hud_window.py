@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
 from nova.budget_manager import BudgetManager
 from nova.drawer import Drawer
 from nova.theme import BG, QSS
-from nova.voice import MicLevelWorker
 from nova.win_tools import GlobalHotkey, MediaWorker, StatsWorker, WeatherWorker
 
 COMPACT = (24, 12)        # point minimal ferme (maquette : 24x12)
@@ -160,7 +159,6 @@ class HudWindow(QWidget):
         self.drawer.setGeometry(0, 0, *PANEL_SIZE)
         self.drawer.hide()
         self.drawer.pin_changed.connect(self._set_pin)
-        self.drawer.listening_changed.connect(self._set_listening)
         self.drawer.city_requested.connect(self._on_city_requested)
         self.drawer.closed.connect(self.collapse)
 
@@ -178,7 +176,6 @@ class HudWindow(QWidget):
 
         # ---------- workers (demarres seulement quand ouvert) ----------
         self._stats = None
-        self._mic = None
         self._weather = None
         self._retired = []
         self.hotkey = GlobalHotkey(self, self.toggle)
@@ -304,15 +301,6 @@ class HudWindow(QWidget):
             stats.finished.connect(self._retire_stats)
             stats.start()
             self._stats = stats
-        if self._mic is None:
-            mic = MicLevelWorker(self)
-            mic.level.connect(self._on_level)
-            mic.finished.connect(self._retire_mic)
-            mic.start()
-            self._mic = mic
-        else:
-            self._mic.wake()
-        self.drawer.voice_tab.wave.resume()
         self._maybe_fetch_weather()
 
     def _stop_live(self):
@@ -320,19 +308,9 @@ class HudWindow(QWidget):
             self._stats.stop()
             self._retired.append(self._stats)
             self._stats = None
-        if self._mic is not None:
-            self._mic.stop()
-            self._retired.append(self._mic)
-            self._mic = None
-        self.drawer.voice_tab.wave.pause()
+
 
     def _retire_stats(self):
-        worker = self.sender()
-        if worker in self._retired:
-            self._retired.remove(worker)
-        worker.deleteLater()
-
-    def _retire_mic(self):
         worker = self.sender()
         if worker in self._retired:
             self._retired.remove(worker)
@@ -345,12 +323,6 @@ class HudWindow(QWidget):
 
     def _on_media_state(self, data):
         self.drawer.voice_tab.update_media_state(data)
-
-    def _on_level(self, level):
-        self.drawer.voice_tab.set_level(level)
-
-    def _set_listening(self, on):
-        self.drawer.voice_tab.set_active(on)
 
     # ---------------- meteo ----------------
     def _fetch_weather(self, city, on_updated):
