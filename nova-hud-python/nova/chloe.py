@@ -20,6 +20,8 @@
 import json
 import os
 import re
+import subprocess
+import sys
 
 try:
     import requests
@@ -615,6 +617,68 @@ class WarmupWorker(QThread):
 # Un nouveau moteur est créé dans le thread à chaque phrase
 # (obligatoire : SAPI5 ne supporte pas d'être partagé).
 # ------------------------------------------------------------
+# ------------------------------------------------------------
+# Voix (TTS) : pyttsx3/SAPI5 execute dans un PROCESSUS SEPARE
+# (main.py --dire). Le moteur de voix Windows est fragile dans
+# un thread Qt (crash natif possible = NOVA se ferme toute
+# seule). Isole ainsi : meme si la voix plante, NOVA reste
+# ouverte, seule la phrase n'est pas dite.
+# ------------------------------------------------------------
+def _voix_francaise(engine):
+    try:
+        for v in engine.getProperty("voices"):
+            nom = (getattr(v, "name", "") or "").lower()
+            vid = (getattr(v, "id", "") or "").lower()
+            if "french" in nom or "french" in vid \
+                    or vid.startswith("fr") or "fr-fr" in vid:
+                return v
+    except Exception:
+        pass
+    return None
+
+
+def dire_texte(texte):
+    """Prononce le texte avec pyttsx3 (voix francaise). Appele
+    uniquement par 'main.py --dire' dans un processus isole."""
+    if pyttsx3 is None or not texte:
+        return False
+    try:
+        import pythoncom  # COM requis pour SAPI5 (pywin32)
+        pythoncom.CoInitialize()
+    except Exception:
+        pass
+    engine = None
+    try:
+        engine = pyttsx3.init()
+        voix = _voix_francaise(engine)
+        if voix is not None:
+            engine.setProperty("voice", voix.id)
+        engine.setProperty("rate", 175)
+        engine.say(texte)
+        engine.runAndWait()
+        return True
+    except Exception:
+        return False
+    finally:
+        try:
+            if engine is not None:
+                engine.stop()
+        except Exception:
+            pass
+
+
+def _cmd_voix(texte):
+    """Commande qui lance la voix dans un processus isole :
+    - exe PyInstaller : NOVA-Desk.exe --dire <texte>
+    - dev : python main.py --dire <texte>
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--dire", texte]
+    racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [sys.executable, os.path.join(racine, "main.py"),
+            "--dire", texte]
+
+
 class TtsWorker(QThread):
     done = Signal()
     failed = Signal(str)
@@ -627,38 +691,23 @@ class TtsWorker(QThread):
     def disponible():
         return pyttsx3 is not None
 
-    @staticmethod
-    def _voix_francaise(engine):
-        try:
-            for v in engine.getProperty("voices"):
-                nom = (getattr(v, "name", "") or "").lower()
-                vid = (getattr(v, "id", "") or "").lower()
-                if "french" in nom or "french" in vid \
-                        or vid.startswith("fr") or "fr-fr" in vid:
-                    return v
-        except Exception:
-            pass
-        return None
-
     def run(self):
         if pyttsx3 is None:
             self.failed.emit("pyttsx3 non install\u00e9")
             return
-        engine = None
         try:
-            engine = pyttsx3.init()
-            voix = self._voix_francaise(engine)
-            if voix is not None:
-                engine.setProperty("voice", voix.id)
-            engine.setProperty("rate", 175)
-            engine.say(self._text)
-            engine.runAndWait()
-            self.done.emit()
+            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        except AttributeError:
+            flags = 0
+        try:
+            r = subprocess.run(_cmd_voix(self._text), creationflags=flags,
+                               timeout=120,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            if r.returncode == 0:
+                self.done.emit()
+            else:
+                self.failed.emit("moteur de voix (code {})".format(
+                    r.returncode))
         except Exception as e:
-            self.failed.emit(str(e))
-        finally:
-            try:
-                if engine is not None:
-                    engine.stop()
-            except Exception:
-                pass
+            self.failed.emit(str(e)[:120])

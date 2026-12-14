@@ -1,0 +1,381 @@
+# ============================================================
+# NOVA HUD - tests/smoke_test.py
+# Test de fumee complet (interface + cerveau Chloe/Penny).
+# Lancement :  python tests/smoke_test.py   (depuis nova-hud-python)
+# Sans ecran :  QT_QPA_PLATFORM=offscreen python tests/smoke_test.py
+# ============================================================
+import os
+import sys
+import time
+import json
+import shutil
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ.setdefault("LD_LIBRARY_PATH", "")
+
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()   # config isolee
+
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, Signal
+
+app = QApplication([])
+
+ok = []
+
+
+def check(nom, cond):
+    ok.append((nom, bool(cond)))
+
+
+# ---------- 1. constantes de fenetre ----------
+import nova.hud_window as hw_mod
+from nova.hud_window import HudWindow, COMPACT, PANEL_SIZE, EXPANDED, \
+    LEAVE_DELAY
+check("dimensions COMPACT 24x12", COMPACT == (24, 12))
+check("dimensions PANEL 560x288", PANEL_SIZE == (560, 288))
+check("dimensions EXPANDED 560x296", EXPANDED == (560, 296))
+check("repli auto 0,1s", LEAVE_DELAY == 100)
+
+# ---------- 2. fenetre + onglets ----------
+from nova.drawer import (TABS, RATES_FROM_AR, TO_AR, CITY_BUTTONS,
+                         OllamaCheckWorker, VoiceTab, ShelfTab, Drawer)
+check("TABS = 5 onglets", len(TABS) == 5)
+check("cles d'onglets", [t[0] for t in TABS] ==
+      ["home", "perf", "budget", "shelf", "voice"])
+
+win = HudWindow()
+win.show()
+for _ in range(20):
+    app.processEvents()
+    time.sleep(0.01)
+d = win.drawer
+check("tiroir present", d is not None)
+for attr in ("home_tab", "perf_tab", "budget_tab", "shelf_tab", "voice_tab"):
+    check("onglet {}".format(attr), hasattr(d, attr))
+check("dock 5 boutons", len(d.dock_buttons) == 5)
+check("villes meteo presentes", len(CITY_BUTTONS) >= 2)
+
+# ---------- 3. budget ----------
+bm = win.budget
+bm.add_income(10000)
+bm.add_expense(2000)
+check("budget : solde calcule", bm.balance() == 8000)
+check("budget : devise Ar", bm.currency == "Ar")
+check("conversion USD", abs(RATES_FROM_AR["USD"] - 1.0 / 4650.0) < 1e-9)
+check("conversion EUR -> Ar", abs(TO_AR["EUR"] - 5050.0) < 1e-9)
+
+# ---------- 4. etagere ----------
+st = d.shelf_tab
+for attr in ("drop_zone", "open_sel_btn", "del_sel_btn", "ollama_status",
+             "ollama_btn", "chloe_state_lbl", "btn_import", "btn_pull"):
+    check("etagere : {}".format(attr), hasattr(st, attr))
+st._add_path("/tmp/f1.txt")
+st._add_path("/tmp/f2.txt")
+check("etagere : 2 fichiers ajoutes", len(st._files) == 2)
+st._toggle_select("/tmp/f1.txt")
+check("etagere : fichier selectionne", st._selected == ["/tmp/f1.txt"])
+st._toggle_select("/tmp/f1.txt")
+check("etagere : deselection", st._selected == [])
+st._toggle_select("/tmp/f2.txt")
+st._remove_selected()
+check("etagere : suppression de la selection", len(st._files) == 1)
+
+# ---------- 5. onglet NOVA (chat + routeur) ----------
+vt = d.voice_tab
+check("NOVA : boutons mode", hasattr(vt, "mode_dm_btn")
+      and hasattr(vt, "mode_scen_btn"))
+check("NOVA : saisie", hasattr(vt, "input"))
+n0 = len(vt._bubbles)
+vt._process("pause la musique")
+check("routeur local : bulle ajoutee", len(vt._bubbles) >= n0 + 1)
+check("reload_chloe existe", callable(getattr(vt, "reload_chloe", None)))
+check("securite TTS : _on_tts_finished existe",
+      callable(getattr(vt, "_on_tts_finished", None)))
+
+# ---------- 6. import des personas depuis BOT.py ----------
+import nova.chloe as chloe_mod
+BOT = "/mnt/vibefs/uploads/0c7061ba-b0fc-4133-b02e-3756ce215465/" \
+      "42yY9hLZ-BOT.py"
+if os.path.isfile(BOT):
+    shutil.copy(BOT, "/tmp/chloe_bot_test.py")
+    res = chloe_mod.importer_depuis_bot("/tmp/chloe_bot_test.py")
+    check("import : modele hf.co/mradermacher",
+          "mradermacher" in res.get("model", ""))
+    check("import : prompt DM", bool(res.get("dm")))
+    check("import : prompt Penny", bool(res.get("scenario")))
+    check("import : rappels DM", res.get("rappels", 0) == 5)
+else:
+    print("(BOT.py de test absent : import ignore)")
+
+# ---------- 7. cerveau Chloé avec faux Ollama ----------
+class _FakeResp(object):
+    def __init__(self, content, status=200):
+        self._c = content
+        self.status_code = status
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise ConnectionError("HTTP {}".format(self.status_code))
+    def json(self):
+        return {"message": {"content": self._c}, "done": True}
+
+
+class _ReqHTTPError(Exception):
+    pass
+
+
+class FakeRequests(object):
+    HTTPError = _ReqHTTPError
+    def __init__(self):
+        self.calls = []
+        self.next_content = "mmmh trop envie de toi bb"
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(url)
+        if isinstance(self.next_content, Exception):
+            raise self.next_content
+        return _FakeResp(self.next_content)
+    def get(self, url, timeout=None):
+        self.calls.append("GET " + url)
+        return _FakeResp("", status=200)
+
+
+fake = FakeRequests()
+chloe_mod.requests = fake
+brain = chloe_mod.ChloeBrain()
+check("cerveau disponible", brain.disponible)
+check("cerveau scenario dispo", brain.scenario_disponible)
+
+tag, rep = brain.ask("coucou bb")
+check("DM : tag CHLOE", tag == "CHLO\u00c9")
+check("DM : reponse du modele", "trop envie" in rep)
+check("DM : appel /api/chat", any("/api/chat" in u for u in fake.calls))
+
+fake.next_content = "je suis une ia desolee"
+tag, rep = brain.ask("toujours la")
+check("DM : refus -> repli anti-refus", "plaisir de te lire" in rep)
+
+fake.next_content = "je te prends entre mes mains ma bite dur"
+tag, rep = brain.ask("mode scenario", mode="scenario")
+check("SCENARIO : tag PENNY", tag == "PENNY")
+check("SCENARIO : role corrige (ta bite)",
+      "ma bite" not in rep and "ta bite" in rep)
+
+fake.next_content = ConnectionError("refuse")
+try:
+    brain.ask("test")
+    check("hors ligne : exception levee", False)
+except Exception:
+    check("hors ligne : exception levee", True)
+
+# ---------- 8. auto-reparation du modele ----------
+MODELE_Q3 = ("hf.co/mradermacher/Llama-3.2-3B-Instruct-"
+             "uncensored-GGUF:Q3_K_S")
+MODELE_LATEST = MODELE_Q3.replace(":Q3_K_S", ":latest")
+
+
+class _FakeRespTags(object):
+    def __init__(self, data, status=200):
+        self._d = data
+        self.status_code = status
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise ConnectionError("HTTP {}".format(self.status_code))
+    def json(self):
+        return self._d
+
+
+class FakeRepairRequests(object):
+    HTTPError = _ReqHTTPError
+    def __init__(self):
+        self.calls = []
+        self.tags_called = 0
+    def get(self, url, timeout=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            self.tags_called += 1
+            return _FakeRespTags({"models": [{"name": MODELE_LATEST}]})
+        return _FakeRespTags({})
+    def post(self, url, json=None, timeout=None):
+        self.calls.append("POST " + url)
+        modele = (json or {}).get("model", "")
+        if "/api/chat" in url and not modele.lower().endswith(":latest"):
+            err = _ReqHTTPError("400 Client Error")
+            err.response = type("R", (), {"status_code": 400})()
+            raise err
+        return _FakeResp("trop envie de toi ce soir bb")
+
+
+fakeR = FakeRepairRequests()
+chloe_mod.requests = fakeR
+brainR = chloe_mod.ChloeBrain()
+brainR.config["model"] = MODELE_Q3
+check("repair : resoudre_modele -> True", brainR.resoudre_modele() is True)
+check("repair : modele remplace par le tag installe",
+      brainR.config.get("model") == MODELE_LATEST)
+check("repair : correction sauvegardee dans chloe.json",
+      chloe_mod.ChloeBrain().config.get("model") == MODELE_LATEST)
+
+brainR2 = chloe_mod.ChloeBrain()
+tag, rep = brainR2.ask("salut toi")
+check("repair : 400 -> retry automatique reussi",
+      fakeR.tags_called >= 1 and "envie de toi" in rep)
+
+
+class FakeAbsentRequests(FakeRepairRequests):
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": [{"name": "llama3:8b"}]})
+
+
+fakeA = FakeAbsentRequests()
+chloe_mod.requests = fakeA
+brainA = chloe_mod.ChloeBrain()
+check("repair : modele introuvable -> False",
+      brainA.resoudre_modele() is False)
+check("repair : config inchangee si introuvable",
+      brainA.config.get("model") == MODELE_LATEST)
+
+# worker de verification : corrige + signale
+fakeW = FakeRepairRequests()
+chloe_mod.requests = fakeW
+brainW = chloe_mod.ChloeBrain()
+brainW.config["model"] = MODELE_Q3
+worker = OllamaCheckWorker(brainW)
+resultats = {}
+worker.checked.connect(lambda a, b, c: resultats.update(
+    {"marche": a, "msg": b, "pret": c}))
+worker.run()
+check("worker : modele pret apres reparation",
+      resultats.get("marche") and resultats.get("pret"))
+check("worker : corrected == True", worker.corrected is True)
+check("worker : message modele repare", "r\u00e9par\u00e9"
+      in resultats.get("msg", ""))
+
+# ---------- 9. vrai motif d'erreur Ollama (400 refuse) ----------
+class FakeRefusRequests(object):
+    HTTPError = _ReqHTTPError
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": [{"name": MODELE_Q3}]})
+    def post(self, url, json=None, timeout=None):
+        err = _ReqHTTPError("400 Client Error")
+        err.response = type("R", (), {
+            "status_code": 400,
+            "text": '{"error":"model requires more system memory"}',
+            "json": lambda s: {"error":
+                               "model requires more system memory"},
+        })()
+        raise err
+
+
+fakeO = FakeRefusRequests()
+chloe_mod.requests = fakeO
+brainO = chloe_mod.ChloeBrain()
+brainO.config["model"] = MODELE_Q3
+try:
+    brainO.ask("test refus")
+    check("refus 400 : exception levee", False)
+except RuntimeError as e:
+    check("refus 400 : exception levee", True)
+    check("refus 400 : vrai motif Ollama affiche",
+          "system memory" in str(e) and "http" not in str(e).lower())
+except Exception:
+    check("refus 400 : exception levee", False)
+    check("refus 400 : vrai motif Ollama affiche", False)
+
+# ---------- 10. keep_alive entier (regression panne 400) ----------
+check("keep_alive = -1 entier",
+      chloe_mod.KEEP_ALIVE == -1
+      and isinstance(chloe_mod.KEEP_ALIVE, int))
+
+
+class _KAError(Exception):
+    pass
+
+
+class FakeKeepAlive(object):
+    HTTPError = _KAError
+    def __init__(self):
+        self.calls = []
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": [{"name": MODELE_Q3}]})
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(json or {})
+        ka = (json or {}).get("keep_alive")
+        if isinstance(ka, str):
+            err = _KAError("400")
+            err.response = type("R", (), {
+                "status_code": 400,
+                "text": '{"error":"time: missing unit in duration"}',
+                "json": lambda s: {"error":
+                                   "time: missing unit in duration"},
+            })()
+            raise err
+        return _FakeResp("trop envie de toi bb")
+
+
+fakeK = FakeKeepAlive()
+chloe_mod.requests = fakeK
+brainK = chloe_mod.ChloeBrain()
+tag, rep = brainK.ask("test keep alive")
+envoyes = [j.get("keep_alive") for j in fakeK.calls if "/api/chat" in
+           j.get("_url", "/api/chat")] if False else \
+    [j.get("keep_alive") for j in fakeK.calls]
+check("keep_alive envoye = entier -1 (plus d'erreur 400)",
+      all(isinstance(k, int) for k in envoyes) and "envie de toi" in rep)
+
+# ---------- 11. echauffement + mode memorise ----------
+check("WarmupWorker existe", hasattr(chloe_mod, "WarmupWorker"))
+fake2 = FakeRequests()
+chloe_mod.requests = fake2
+warm = chloe_mod.WarmupWorker(brain)
+warm.start()
+for _ in range(30):
+    app.processEvents()
+    time.sleep(0.02)
+check("echauffement -> POST /api/generate",
+      any("/api/generate" in u for u in fake2.calls))
+
+brain.definir_mode("scenario")
+check("mode scenario memorise",
+      chloe_mod.ChloeBrain().config.get("mode") == "scenario")
+brain2 = chloe_mod.ChloeBrain()
+brain2.definir_mode("dm")
+check("retour mode dm memorise",
+      chloe_mod.ChloeBrain().config.get("mode") == "dm")
+
+# ---------- 12. voix TTS isolee ----------
+check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
+check("TtsWorker.disponible() == False",
+      not chloe_mod.TtsWorker.disponible())
+check("dire_texte -> False sans pyttsx3",
+      chloe_mod.dire_texte("test") is False)
+cmd = chloe_mod._cmd_voix("coucou")
+check("cmd voix : argument --dire present", "--dire" in cmd
+      and "coucou" in cmd)
+
+# main.py : mode voix + journal de crash
+import importlib.util
+spec = importlib.util.spec_from_file_location(
+    "nova_main", os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "main.py"))
+m_main = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m_main)
+check("main : _mode_voix existe", callable(m_main._mode_voix))
+check("main : _crash_log existe", callable(m_main._crash_log))
+
+import subprocess as sp
+env = dict(os.environ)
+r = sp.run([sys.executable, os.path.join(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))), "main.py"),
+    "--dire", "test"], capture_output=True, text=True, timeout=120,
+    env=env)
+check("main --dire : quitte sans erreur bloquante (pyttsx3 absent)",
+      r.returncode == 1 and "Traceback" not in r.stderr)
+
+# ---------- resume ----------
+failed = [n for n, c in ok if not c]
+for nom, cond in ok:
+    print(("PASS" if cond else "FAIL"), "-", nom)
+print()
+print("{} / {} tests OK".format(len(ok) - len(failed), len(ok)))
+sys.exit(1 if failed else 0)

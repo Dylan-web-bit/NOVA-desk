@@ -85,6 +85,12 @@ Si PowerShell bloque l'activation du venv :
    PC (solde, pause, suivant, précédent, CPU/RAM, météo) restent gérées en
    local et répondent aussi en bulle.
 
+   **Voix isolée** : la voix tourne dans un **processus séparé**
+   (`NOVA-Desk.exe --dire`) — même si le moteur de voix Windows plante,
+   NOVA ne peut plus se fermer toute seule (seule la phrase n'est pas dite).
+   En cas de souci, un journal automatique conserve la trace :
+   `%LOCALAPPDATA%\NovaHud\crash.log`.
+
 ## Chloé dans NOVA (assistant IA local, optionnel)
 
 L'onglet NOVA peut répondre avec **ton bot Chloé** (mêmes comportements DM

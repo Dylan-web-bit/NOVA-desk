@@ -1714,6 +1714,7 @@ class VoiceTab(QWidget):
         self._tts_worker = TtsWorker(texte, self)
         self._tts_worker.done.connect(self._on_tts_done)
         self._tts_worker.failed.connect(self._on_tts_failed)
+        self._tts_worker.finished.connect(self._on_tts_finished)
         self._tts_worker.start()
 
     def _on_tts_done(self):
@@ -1723,6 +1724,13 @@ class VoiceTab(QWidget):
 
     def _on_tts_failed(self, _message):
         self._on_tts_done()
+
+    def _on_tts_finished(self):
+        """Securite : le thread de voix est toujours detruit APRES
+        sa fin reelle (jamais pendant), sinon Qt ferme l'app."""
+        if self._tts_worker is not None:
+            self._tts_worker.deleteLater()
+            self._tts_worker = None
 
     # ---------------- Chlo\u00e9 ----------------
     def _set_mode(self, mode):

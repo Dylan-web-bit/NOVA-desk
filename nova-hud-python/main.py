@@ -3,12 +3,59 @@
 # "Desktop Island" (v4) : point minimal 24x12 (point bleu
 # #38BDF8 avec double lueur) colle en haut au centre de
 # l'ecran ; AU SURVOL, au clic ou via Ctrl+Espace il s'ouvre
-# en tiroir 560x288 colle au bord haut, avec 6 onglets
-# (Home, Systeme, Media, Budget, Etagere, NOVA).
+# en tiroir 560x288 colle au bord haut, avec 5 onglets
+# (Home, Systeme, Budget, Etagere, NOVA).
 # Lancement : python main.py
+# Voix isolee : NOVA-Desk.exe --dire "texte" (processus separe,
+# utilise par TtsWorker : un plantage de la voix ne peut pas
+# fermer NOVA).
 # ============================================================
 import os
 import sys
+
+
+def _crash_log():
+    """Journal de crash dans %LOCALAPPDATA%/NovaHud/crash.log :
+    si NOVA plantait, la trace y est ecrite (faulthandler +
+    exceptions Python). Ne casse rien si l'ecriture echoue."""
+    try:
+        import faulthandler
+        import tempfile
+        import traceback
+        dossier = os.path.join(
+            os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(),
+            "NovaHud")
+        os.makedirs(dossier, exist_ok=True)
+        fichier = open(os.path.join(dossier, "crash.log"),
+                       "a", encoding="utf-8")
+        faulthandler.enable(fichier)
+
+        def _hook(kind, value, tb):
+            try:
+                fichier.write("\n=== EXCEPTION ===\n")
+                traceback.print_exception(kind, value, tb, file=fichier)
+                fichier.flush()
+            except Exception:
+                pass
+            sys.__excepthook__(kind, value, tb)
+        sys.excepthook = _hook
+    except Exception:
+        pass
+
+
+def _mode_voix():
+    """NOVA-Desk.exe --dire "texte" : prononce le texte puis quitte.
+    La voix tourne ainsi dans un processus isole : si le moteur
+    Windows SAPI5 plante, l'interface NOVA n'est pas touchee.
+    Retourne True si le mode voix etait demande."""
+    if "--dire" not in sys.argv:
+        return False
+    idx = sys.argv.index("--dire")
+    texte = sys.argv[idx + 1] if len(sys.argv) > idx + 1 else ""
+    if not texte:
+        sys.exit(1)
+    from nova.chloe import dire_texte
+    sys.exit(0 if dire_texte(texte) else 1)
 
 
 def _icon_path():
@@ -19,6 +66,9 @@ def _icon_path():
 
 
 def main():
+    _crash_log()
+    if _mode_voix():
+        return
     try:
         from PySide6.QtWidgets import QApplication
     except ImportError:
