@@ -39,7 +39,9 @@ from PySide6.QtCore import QThread, Signal
 # Discord a cote). NOVA n'a pas Discord : on utilise tous les
 # coeurs disponibles (plafonne a 8) -> reponses plus rapides.
 NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
-OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 280,
+# num_predict : longueur max d'une reponse. 240 = reponses plus
+# rapides qu'a 280, comportement Chloé/Penny inchange.
+OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 240,
                 "num_ctx": 2048, "num_thread": NUM_THREADS}
 # Modele garde en RAM en permanence : plus de delai de
 # chargement, meme au premier message apres le demarrage.

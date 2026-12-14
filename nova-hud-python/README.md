@@ -166,6 +166,25 @@ Comportement :
 - Avec une carte graphique NVIDIA, Ollama l'utilise tout seul : réponses
   typiquement en 1-3 s. Sur CPU seul, le petit modèle Q3_K_S répond
   généralement en 3-10 s selon le processeur.
+- **Flash attention + cache KV quantifié** : quand NOVA lance Ollama
+  (bouton **Lancer Ollama**), il active automatiquement
+  `OLLAMA_FLASH_ATTENTION=1` et `OLLAMA_KV_CACHE_TYPE=q8_0` — réponses
+  plus rapides et moins de RAM, sans rien changer aux comportements.
+- **Réponses plafonnées à 240 tokens** (au lieu de 280) : chaque réponse
+  arrive plus vite. Le comportement de Chloé/Penny ne change pas.
+- **Ce qui NE change PAS la vitesse** : les comportements/personas et la
+  cohérence des réponses. Ce sont des instructions au modèle, pas du
+  calcul supplémentaire. La vitesse dépend de : GPU ou pas, processeur,
+  longueur de la réponse, et le fait que le modèle soit déjà en RAM.
+- **Pour les réponses les plus rapides possibles (gratuit)** :
+  1. Lance Ollama **via le bouton de l'onglet Étagère** (pas l'app
+     Windows) pour bénéficier des réglages de vitesse automatiques.
+  2. Laisse NOVA ouverte ~30 s après le lancement (échauffement).
+  3. Windows → Paramètres → Alimentation → mode **Performances élevées**.
+  4. Ferme les gros programmes (jeux, navigateur avec 50 onglets...).
+  5. Si tu as une carte NVIDIA : installe les pilotes à jour.
+- L'onglet Étagère affiche **GPU: <nom>** à côté de « modèle prêt »
+  quand une carte NVIDIA est détectée.
 - L'historique de conversation est sauvegardé localement dans
   `%LOCALAPPDATA%\NovaHud\chloe_history.json` (40 derniers échanges par
   mode) — il ne quitte jamais ton PC.

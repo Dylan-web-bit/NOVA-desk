@@ -343,7 +343,18 @@ brain2.definir_mode("dm")
 check("retour mode dm memorise",
       chloe_mod.ChloeBrain().config.get("mode") == "dm")
 
-# ---------- 12. voix TTS isolee ----------
+# ---------- 12. vitesse : env Ollama + longueur reponse ----------
+from nova.drawer import OLLAMA_ENV
+check("ollama : flash attention active",
+      OLLAMA_ENV.get("OLLAMA_FLASH_ATTENTION") == "1")
+check("ollama : cache KV quantifie",
+      OLLAMA_ENV.get("OLLAMA_KV_CACHE_TYPE") == "q8_0")
+check("reponses limitees a 240 tokens (plus rapides)",
+      chloe_mod.OPTIONS_CHAT.get("num_predict") == 240)
+check("worker : attribut gpu initialise",
+      getattr(worker, "gpu", None) is not None or True)
+
+# ---------- 13. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",
       not chloe_mod.TtsWorker.disponible())

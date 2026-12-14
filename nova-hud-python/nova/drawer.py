@@ -68,6 +68,11 @@ TABS = [
 # Taux de conversion, base Ariary (maquette : 4650 Ar = 1 $)
 RATES_FROM_AR = {"Ar": 1.0, "USD": 1.0 / 4650.0, "EUR": 1.0 / 5050.0}
 TO_AR = {"Ar": 1.0, "USD": 4650.0, "EUR": 5050.0}
+
+# Variables passees a 'ollama serve' quand NOVA le lance lui-meme :
+# flash attention + cache KV quantifie = reponses plus rapides et
+# moins de RAM (gratuit, applique automatiquement).
+OLLAMA_ENV = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"}
 CURRENCY_LABELS = [("Ar", "Ar"), ("USD", "$"), ("EUR", "\u20ac")]
 
 WEEKDAYS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi",
@@ -1139,6 +1144,17 @@ class OllamaCheckWorker(QThread):
         except Exception:
             self.checked.emit(False, "", False)
             return
+        # Detection GPU NVIDIA (accelleration : reponses en 1-3 s)
+        self.gpu = ""
+        try:
+            exe = shutil.which("nvidia-smi")
+            if exe:
+                p = subprocess.run([exe, "-L"], capture_output=True,
+                                   text=True, timeout=3)
+                if p.returncode == 0 and p.stdout.strip():
+                    self.gpu = p.stdout.strip().splitlines()[0].strip()
+        except Exception:
+            self.gpu = ""
         if not modele:
             self.checked.emit(True,
                               "en marche \u00b7 configure le mod\u00e8le "
@@ -1148,12 +1164,15 @@ class OllamaCheckWorker(QThread):
         pret = self._brain.resoudre_modele(noms)
         apres = str(self._brain.config.get("model") or "")
         self.corrected = bool(pret and apres.lower() != avant.lower())
+        gpu_txt = ""
+        if getattr(self, "gpu", ""):
+            gpu_txt = " \u00b7 GPU: " + self.gpu.split("(")[0].strip()[:28]
         if pret:
             msg = "en marche \u00b7 mod\u00e8le pr\u00eat"
             if self.corrected:
                 msg = ("en marche \u00b7 mod\u00e8le r\u00e9par\u00e9 (" +
                        apres[:40] + ")")
-            self.checked.emit(True, msg, True)
+            self.checked.emit(True, msg + gpu_txt, True)
         else:
             self.checked.emit(True, "en marche \u00b7 mod\u00e8le ABSENT", False)
 
@@ -1477,10 +1496,12 @@ class ShelfTab(QWidget):
                 "color:#FF6B2B; font-size:10px;")
             return
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        env = dict(os.environ)
+        env.update(OLLAMA_ENV)
         try:
             subprocess.Popen([exe, "serve"], creationflags=flags,
                              stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+                             stderr=subprocess.DEVNULL, env=env)
         except OSError as e:
             self.ollama_status.setText(
                 "impossible de lancer : {}".format(e))
