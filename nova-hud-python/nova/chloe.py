@@ -39,9 +39,12 @@ from PySide6.QtCore import QThread, Signal
 # Discord a cote). NOVA n'a pas Discord : on utilise tous les
 # coeurs disponibles (plafonne a 8) -> reponses plus rapides.
 NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
-# num_predict : longueur max d'une reponse. 240 = reponses plus
-# rapides qu'a 280, comportement Chloé/Penny inchange.
-OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 240,
+# num_predict : longueur MAXIMUM d'une reponse (elle s'arrete
+# toute seule en fin de phrase bien avant). 280 = valeur du BOT
+# d'origine (~8-10 phrases possibles). Pour l'ajuster sans toucher
+# au code, ajoute "num_predict": <nombre> dans
+# %LOCALAPPDATA%/NovaHud/chloe.json.
+OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 280,
                 "num_ctx": 2048, "num_thread": NUM_THREADS}
 # Modele garde en RAM en permanence : plus de delai de
 # chargement, meme au premier message apres le demarrage.
@@ -428,11 +431,18 @@ class ChloeBrain(object):
 
     def _chat_brut(self, messages):
         host = str(self.config.get("host") or "").rstrip("/")
+        # Override optionnel de la longueur max via chloe.json
+        # ("num_predict": <nombre>) : les 2-3 phrases de Chloé
+        # viennent des personas, cette valeur ne fait que plafonner.
+        options = dict(OPTIONS_CHAT)
+        np = self.config.get("num_predict")
+        if isinstance(np, int) and 16 <= np <= 2048:
+            options["num_predict"] = np
         r = requests.post(host + "/api/chat", json={
             "model": self.config["model"],
             "messages": messages,
             "stream": False,
-            "options": OPTIONS_CHAT,
+            "options": options,
             "keep_alive": KEEP_ALIVE,
         }, timeout=180)
         r.raise_for_status()

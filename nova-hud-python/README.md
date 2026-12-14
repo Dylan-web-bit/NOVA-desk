@@ -170,8 +170,11 @@ Comportement :
   (bouton **Lancer Ollama**), il active automatiquement
   `OLLAMA_FLASH_ATTENTION=1` et `OLLAMA_KV_CACHE_TYPE=q8_0` — réponses
   plus rapides et moins de RAM, sans rien changer aux comportements.
-- **Réponses plafonnées à 240 tokens** (au lieu de 280) : chaque réponse
-  arrive plus vite. Le comportement de Chloé/Penny ne change pas.
+- **Longueur des réponses** : `num_predict` reste à la valeur d'origine
+  du BOT (280) — c'est un maximum, Chloé s'arrête toute seule en fin de
+  phrase (ses 2-3 phrases viennent de tes personas, jamais touchées).
+  Pour l'ajuster sans toucher au code, ajoute `"num_predict": <nombre>`
+  dans `%LOCALAPPDATA%\NovaHud\chloe.json` (16 à 2048).
 - **Ce qui NE change PAS la vitesse** : les comportements/personas et la
   cohérence des réponses. Ce sont des instructions au modèle, pas du
   calcul supplémentaire. La vitesse dépend de : GPU ou pas, processeur,

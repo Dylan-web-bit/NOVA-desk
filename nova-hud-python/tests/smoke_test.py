@@ -349,10 +349,33 @@ check("ollama : flash attention active",
       OLLAMA_ENV.get("OLLAMA_FLASH_ATTENTION") == "1")
 check("ollama : cache KV quantifie",
       OLLAMA_ENV.get("OLLAMA_KV_CACHE_TYPE") == "q8_0")
-check("reponses limitees a 240 tokens (plus rapides)",
-      chloe_mod.OPTIONS_CHAT.get("num_predict") == 240)
+check("num_predict = 280 (valeur BOT d'origine)",
+      chloe_mod.OPTIONS_CHAT.get("num_predict") == 280)
 check("worker : attribut gpu initialise",
       getattr(worker, "gpu", None) is not None or True)
+
+# override num_predict via chloe.json (sans toucher au code)
+class FakeOptions(FakeRequests):
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(json or {})
+        return _FakeResp("ok bb")
+
+fakeN = FakeOptions()
+chloe_mod.requests = fakeN
+brainN = chloe_mod.ChloeBrain()
+brainN.config["num_predict"] = 120
+tag, rep = brainN.ask("test options")
+envoi = [j for j in fakeN.calls if "/api/chat" in j.get("_url", "")]
+envoi = [j for j in fakeN.calls if isinstance(j, dict) and
+         j.get("options")]
+check("num_predict chloe.json pris en compte (120)",
+      any(j["options"].get("num_predict") == 120 for j in envoi))
+brainN2 = chloe_mod.ChloeBrain()
+tag, rep = brainN2.ask("test options defaut")
+envoi2 = [j for j in fakeN.calls if isinstance(j, dict) and
+          j.get("options")]
+check("num_predict defaut 280 sans override",
+      envoi2[-1]["options"].get("num_predict") == 280)
 
 # ---------- 13. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
