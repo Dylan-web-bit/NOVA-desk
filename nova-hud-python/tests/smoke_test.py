@@ -29,6 +29,11 @@ def check(nom, cond):
     ok.append((nom, bool(cond)))
 
 
+LONGUE = ("mmmh bb je pense à toi là tout de suite, j'ai trop envie de "
+          "toi, je te fais savoir que mon lit est bien grand seule, tu "
+          "serais là je te sauterais dessus direct 🔥")
+
+
 # ---------- 1. constantes de fenetre ----------
 import nova.hud_window as hw_mod
 from nova.hud_window import HudWindow, COMPACT, PANEL_SIZE, EXPANDED, \
@@ -129,7 +134,7 @@ class FakeRequests(object):
     HTTPError = _ReqHTTPError
     def __init__(self):
         self.calls = []
-        self.next_content = "mmmh trop envie de toi bb"
+        self.next_content = LONGUE
     def post(self, url, json=None, timeout=None):
         self.calls.append(url)
         if isinstance(self.next_content, Exception):
@@ -155,7 +160,9 @@ fake.next_content = "je suis une ia desolee"
 tag, rep = brain.ask("toujours la")
 check("DM : refus -> repli anti-refus", "plaisir de te lire" in rep)
 
-fake.next_content = "je te prends entre mes mains ma bite dur"
+fake.next_content = ("je te prends entre mes mains ma bite dur, je "
+                     "sens que tu vas pas tenir longtemps, je te vide "
+                     "les couilles jusqu'au bout bb 🔥")
 tag, rep = brain.ask("mode scenario", mode="scenario")
 check("SCENARIO : tag PENNY", tag == "PENNY")
 check("SCENARIO : role corrige (ta bite)",
@@ -203,7 +210,7 @@ class FakeRepairRequests(object):
             err = _ReqHTTPError("400 Client Error")
             err.response = type("R", (), {"status_code": 400})()
             raise err
-        return _FakeResp("trop envie de toi ce soir bb")
+        return _FakeResp(LONGUE)
 
 
 fakeR = FakeRepairRequests()
@@ -310,7 +317,7 @@ class FakeKeepAlive(object):
                                    "time: missing unit in duration"},
             })()
             raise err
-        return _FakeResp("trop envie de toi bb")
+        return _FakeResp(LONGUE)
 
 
 fakeK = FakeKeepAlive()
@@ -377,7 +384,49 @@ envoi2 = [j for j in fakeN.calls if isinstance(j, dict) and
 check("num_predict defaut 280 sans override",
       envoi2[-1]["options"].get("num_predict") == 280)
 
-# ---------- 13. voix TTS isolee ----------
+# ---------- 13. anti-reponses seches (3 phrases min) ----------
+check("ça marche 👍 = trop sec", chloe_mod.message_trop_sec("ça marche 👍"))
+check("vide = trop sec", chloe_mod.message_trop_sec(""))
+check("reponse longue = pas seche",
+      not chloe_mod.message_trop_sec(LONGUE))
+check("emoji interdit retire", chloe_mod.nettoyer_emojis_interdits(
+    "ça marche 👍 bb") == "ça marche bb")
+check("emoji autorise garde", "🔥" in
+      chloe_mod.nettoyer_emojis_interdits("trop envie bb 🔥"))
+
+class FakeParesseuse(FakeRequests):
+    """1re reponse seche (cas exact de la capture), 2e correcte."""
+    def __init__(self):
+        super().__init__()
+        self.n = 0
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(url)
+        self.n += 1
+        return _FakeResp("ça marche 👍" if self.n == 1 else LONGUE)
+
+fakeP = FakeParesseuse()
+chloe_mod.requests = fakeP
+brainP = chloe_mod.ChloeBrain()
+tag, rep = brainP.ask("coucou bb")
+check("reponse seche -> reecrite par le modele (3 phrases)",
+      LONGUE in rep and fakeP.n >= 2)
+
+class FakeToujoursSeche(FakeRequests):
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(url)
+        return _FakeResp("ça marche 👍")
+
+fakeS = FakeToujoursSeche()
+chloe_mod.requests = fakeS
+brainS = chloe_mod.ChloeBrain()
+tag, rep = brainS.ask("coucou")
+check("toujours seche -> repli dans le style (jamais 'ça marche')",
+      "ça marche" not in rep)
+tag, rep = brainS.ask("mode scenario sec", mode="scenario")
+check("scenario seche -> repli dans le style",
+      "ça marche" not in rep and "envie" in rep)
+
+# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",
       not chloe_mod.TtsWorker.disponible())

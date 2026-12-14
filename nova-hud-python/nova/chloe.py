@@ -55,6 +55,55 @@ KEEP_ALIVE = -1
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
+# Emojis autorises (point 10 des personas, commun Chloé/Penny).
+# Tout autre emoji (👍, ❤, 😮‍💨...) est retire des reponses.
+EMOJIS_AUTORISES = set("\U0001F609\U0001F525\U0001F618\U0001F60F\u2728"
+                       "\U0001F97A\U0001F608\U0001F445\U0001F346"
+                       "\U0001F975\U0001F4A6\U0001F351")
+
+# 3 phrases minimum pour les deux personas (demande utilisateur) :
+# ~20 mots. Une reponse plus courte est "seche" -> le modele doit
+# reecrire, sinon repli sur un texte dans le style.
+MIN_MOTS_REPONSE = 20
+
+RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le avec 3 phrases "
+                 "développées et excitantes, pleine de désir, jamais un "
+                 "mot sec, jamais une phrase générique comme 'ça marche'.")
+RAPPEL_SEC_SCENARIO = ("TON MESSAGE EST TROP SEC : INTERDIT de répondre "
+                       "par un mot ou une phrase courte comme 'ça marche'. "
+                       "Réécris 3 à 5 phrases développées et détaillées, "
+                       "commence par une affirmation chaude, rebondis sur "
+                       "SON message en reprenant un détail précis, et "
+                       "transmets ton désir crûment.")
+
+
+def nettoyer_emojis_interdits(texte):
+    """Retire tout emoji hors liste autorisee (regle 22 des personas)."""
+    if not texte:
+        return texte
+    out = []
+    for c in texte:
+        o = ord(c)
+        emoji_like = (o >= 0x1F000 or 0x2600 <= o <= 0x27BF
+                      or 0x1F3FB <= o <= 0x1F3FF
+                      or o in (0xFE0F, 0x200D))
+        if emoji_like and c not in EMOJIS_AUTORISES:
+            continue
+        out.append(c)
+    return "".join(out).replace("  ", " ").strip()
+
+
+def message_trop_sec(texte):
+    """True si la reponse est trop courte/seche : moins de
+    MIN_MOTS_REPONSE mots (= moins de ~3 phrases), vide, ou un
+    mot genérique isolé. Utilise pour faire reecrire le modele."""
+    t = (texte or "").strip()
+    if not t:
+        return True
+    if len(t.split()) < MIN_MOTS_REPONSE:
+        return True
+    return False
+
 
 # ------------------------------------------------------------
 # Emplacement des fichiers (même dossier que le budget)
@@ -498,14 +547,18 @@ class ChloeBrain(object):
                           "est un homme. Réécris ta réponse avec une vraie "
                           "envie coquine à la place.")
                 continue
+            if message_trop_sec(reponse):
+                rappel = RAPPEL_SEC_DM
+                continue
             break
 
         if reponse is None or est_refus(reponse) or confusion_genre(reponse) \
-                or question_absurde(reponse):
+                or question_absurde(reponse) or message_trop_sec(reponse):
             reponse = self.personas.get("fallbacks_dm", {}).get(
                 prefix or "", "coucou toi, ça me fait plaisir de te lire "
                 "\U0001F609")
         reponse = corriger_emojis(reponse)
+        reponse = nettoyer_emojis_interdits(reponse)
         self.history["dm"].append({"role": "user", "content": contenu})
         self.history["dm"].append({"role": "assistant", "content": reponse})
         self.history["dm"] = self.history["dm"][-HISTORIQUE_MAX:]
@@ -549,9 +602,12 @@ class ChloeBrain(object):
                 rappel = ("INTERDIT le style romantique mou. Réécris ta "
                           "réponse directe et osée.")
                 continue
+            if message_trop_sec(reponse):
+                rappel = RAPPEL_SEC_SCENARIO
+                continue
             break
 
-        if reponse is None:
+        if reponse is None or message_trop_sec(reponse):
             reponse = "bb ma co a coupé mais j'ai trop envie de toi là, " \
                       "renvoie ton message vite \U0001F525"
         if trop_de_virgules(reponse):
@@ -560,6 +616,7 @@ class ChloeBrain(object):
             reponse = re.sub(r'\s*\?', '', reponse)
             reponse = re.sub(r'^\s*,|,\s*$', '', reponse).strip()
         reponse = corriger_emojis(reponse)
+        reponse = nettoyer_emojis_interdits(reponse)
         self.history["scenario"].append({"role": "user", "content": text})
         self.history["scenario"].append(
             {"role": "assistant", "content": reponse})

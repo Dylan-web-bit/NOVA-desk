@@ -128,6 +128,13 @@ avec le bon nom de modèle, NOVA affiche maintenant **le vrai motif
 renvoyé par Ollama** dans la bulle de chat (ex. « model requires more
 system memory » = pas assez de RAM libre pour charger le modèle).
 
+**Contrôle anti-réponses sèches** : NOVA exige **3 phrases minimum**
+dans chaque réponse de Chloé/Penny (demande explicite). Une réponse
+trop courte ou générique (ex. « ça marche 👍 ») fait réécrire le
+modèle avec un rappel de style ; si elle reste sèche, NOVA affiche un
+repli dans le style — jamais un mot sec. Les émojis hors de la liste
+des personas (👍, ❤, 😮‍💨...) sont retirés automatiquement.
+
 **Auto-réparation du modèle** : si le nom du modèle dans `chloe.json`
 ne correspond pas exactement à ce qui est installé chez Ollama (mauvais
 tag de quantization, `:latest` au lieu de `:Q3_K_S`, etc.), NOVA le
