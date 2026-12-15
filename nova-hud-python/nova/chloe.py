@@ -57,6 +57,20 @@ OPTIONS_CHAT = {"temperature": 0.75, "num_predict": 280,
 # NOTE : nombre entier requis - Ollama rejette la chaine "-1"
 # (erreur Go 'time: missing unit in duration').
 KEEP_ALIVE = -1
+# Modeles preferes, dans l'ordre (le premier installe gagne).
+# Le Qwen3 4B abliterated est nettement plus coherent que le
+# Llama 3.2 3B Q3_K_S d'origine (moins de phrases cassees) et
+# sans refus. Tant qu'il n'est pas telecharge, NOVA garde le
+# modele actuel : la bascule est automatique, sans rien editer.
+MODELES_PREFERES = [
+    "hf.co/mradermacher/Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M",
+    "huihui_ai/gemma3-abliterated:4b",
+    "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M",
+]
+# Base du modele d'origine du BOT.py : c'est lui (ou un modele
+# manquant) qui est remplace par un preferentiel. Un modele pose
+# a la main dans chloe.json n'est JAMAIS ecrase.
+MODELE_ORIGINE_BASE = "llama-3.2-3b-instruct-uncensored-gguf"
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
@@ -429,10 +443,19 @@ class ChloeBrain(object):
         except Exception:
             return []
 
+    def _sauver_config(self):
+        try:
+            with open(_config_path(), "w", encoding="utf-8") as fh:
+                json.dump(self.config, fh, ensure_ascii=False, indent=2)
+        except OSError:
+            pass
+
     def resoudre_modele(self, noms=None):
         """Si le modèle configuré n'existe pas chez Ollama, le remplace
-        par le modèle installé le plus proche (même base de nom) et
-        sauvegarde chloe.json. True si un modèle utilisable est trouvé."""
+        par le modèle installé le plus proche (même base de nom, puis
+        liste des préférentiels) et sauvegarde chloe.json. Bascule aussi
+        automatiquement de l'ancien Llama 3B vers le 4B préférentiel
+        dès qu'il est téléchargé. True si un modèle est utilisable."""
         if noms is None:
             noms = self._noms_modeles()
         noms = [n for n in noms if n]
@@ -440,22 +463,38 @@ class ChloeBrain(object):
             return False
         modele = str(self.config.get("model") or "")
         if any(m.lower() == modele.lower() for m in noms):
+            # Bascule auto vers un preferentiel (plus coherent) si
+            # l'ancien modele du BOT.py est encore configure.
+            if MODELE_ORIGINE_BASE in modele.lower():
+                for pref in MODELES_PREFERES:
+                    if pref.lower() == modele.lower():
+                        break
+                    if any(m.lower() == pref.lower() for m in noms):
+                        self.config["model"] = pref
+                        self._sauver_config()
+                        break
             return True
         base = modele.split(":")[0].lower()
         frag = base.rsplit("/", 1)[-1]
         candidats = [m for m in noms
                      if m.lower().startswith(base + ":")
                      or m.lower() == base]
+        if not candidats:
+            # Modele configure absent : essaie les preferentiels.
+            for pref in MODELES_PREFERES:
+                pbase = pref.split(":")[0].lower()
+                c = [m for m in noms
+                     if m.lower().startswith(pbase + ":")
+                     or m.lower() == pbase]
+                if c:
+                    candidats = c
+                    break
         if not candidats and frag:
             candidats = [m for m in noms if frag in m.lower()]
         if not candidats:
             return False
         self.config["model"] = candidats[0]
-        try:
-            with open(_config_path(), "w", encoding="utf-8") as fh:
-                json.dump(self.config, fh, ensure_ascii=False, indent=2)
-        except OSError:
-            pass
+        self._sauver_config()
         return True
 
     # ---------------- historique ----------------

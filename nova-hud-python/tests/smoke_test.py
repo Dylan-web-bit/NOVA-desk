@@ -536,6 +536,53 @@ check("scenario : texte garde apres correction",
 check("scenario : corrige sans message gache (1 seul appel)",
       len([u for u in fakeQ.calls if "/api/chat" in u]) == 1)
 
+# ---------- 13quinquies. modele preferentiel (4B) ----------
+MODELE_4B = ("hf.co/mradermacher/Qwen3-4B-Instruct-2507-"
+             "abliterated-GGUF:Q4_K_M")
+check("liste des modeles preferes (4B en premier)",
+      chloe_mod.MODELES_PREFERES[0] == MODELE_4B)
+
+
+class FakeDeuxModeles(object):
+    """Ollama avec le 4B ET l'ancien 3B installes."""
+    HTTPError = _ReqHTTPError
+    def __init__(self):
+        self.calls = []
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": [
+            {"name": MODELE_4B}, {"name": MODELE_Q3}]})
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(json or {})
+        return _FakeResp(LONGUE)
+
+
+fakeD = FakeDeuxModeles()
+chloe_mod.requests = fakeD
+brainD = chloe_mod.ChloeBrain()
+brainD.config["model"] = MODELE_Q3
+check("bascule auto 3B -> 4B prefere",
+      brainD.resoudre_modele() is True
+      and brainD.config.get("model") == MODELE_4B)
+check("bascule sauvegardee dans chloe.json",
+      chloe_mod.ChloeBrain().config.get("model") == MODELE_4B)
+brainD2 = chloe_mod.ChloeBrain()
+brainD2.config["model"] = MODELE_4B
+check("4B deja configure -> inchange",
+      brainD2.resoudre_modele() is True
+      and brainD2.config.get("model") == MODELE_4B)
+
+brainX = chloe_mod.ChloeBrain()
+brainX.config["model"] = "mon-modele-perso:latest"
+check("modele perso jamais ecrase par le prefere",
+      brainX.resoudre_modele([MODELE_4B, "mon-modele-perso:latest"])
+      is True and brainX.config.get("model") == "mon-modele-perso:latest")
+
+brainY = chloe_mod.ChloeBrain()
+brainY.config["model"] = "modele-inexistant:tag"
+check("modele absent -> repli sur le 4B prefere",
+      brainY.resoudre_modele([MODELE_4B]) is True
+      and brainY.config.get("model") == MODELE_4B)
+
 # ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",

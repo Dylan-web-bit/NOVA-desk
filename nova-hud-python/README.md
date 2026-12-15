@@ -144,6 +144,13 @@ base de nom, corrige `chloe.json` et réessaie. L'onglet Étagère
 affiche alors **en marche · modèle réparé (nom-installé)** et le statut
 vert ne s'allume que si un modèle vraiment utilisable existe.
 
+**Bascule automatique vers le 4B** : dès que le modèle
+**Qwen3-4B-Instruct-2507-abliterated (Q4_K_M)** est téléchargé chez
+Ollama, NOVA l'utilise automatiquement à la place de l'ancien
+Llama 3B (plus cohérent, sans refus) — sans rien éditer. Tant qu'il
+n'est pas là, l'ancien modèle continue de fonctionner. Un modèle
+posé à la main dans `chloe.json` n'est jamais écrasé.
+
 Comportement :
 
 - Les **commandes PC** (budget, pause, suivant, précédent, CPU/RAM, météo)
@@ -172,8 +179,8 @@ Comportement :
   **Lancer Ollama**, le modèle est chargé en silence avant ton premier
   message — la 1re réponse est aussi rapide que les suivantes.
 - Avec une carte graphique NVIDIA, Ollama l'utilise tout seul : réponses
-  typiquement en 1-3 s. Sur CPU seul, le petit modèle Q3_K_S répond
-  généralement en 3-10 s selon le processeur.
+  typiquement en 1-3 s. Sur CPU seul, un modèle 3B-4B en Q4_K_M
+  répond généralement en 4-10 s selon le processeur.
 - **Flash attention + cache KV quantifié** : quand NOVA lance Ollama
   (bouton **Lancer Ollama**), il active automatiquement
   `OLLAMA_FLASH_ATTENTION=1` et `OLLAMA_KV_CACHE_TYPE=q8_0` — réponses
@@ -227,7 +234,7 @@ Exemple pour un PC modeste (CPU plus doux, RAM plus legerre) :
 ```json
 {
     "host": "http://127.0.0.1:11434",
-    "model": "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q3_K_S",
+    "model": "hf.co/mradermacher/Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M",
     "num_thread": 4,
     "num_ctx": 1024,
     "keep_alive": "30m"
@@ -245,7 +252,8 @@ Exemple pour un PC modeste (CPU plus doux, RAM plus legerre) :
   avec le meme modele : ni plus vite, ni moins de RAM.
 - Le seul vrai saut de vitesse est une **carte graphique NVIDIA** :
   Ollama l'utilise tout seul (l'Etagere affiche `GPU: <nom>` quand elle
-  est detectee). Sans GPU, le petit modele Q3_K_S reste le bon choix.
+  est detectee). Sans GPU, un 3B-4B en Q4_K_M reste le bon choix
+  (le Q3_K_S, trop comprime, casse des phrases).
 
 
 ## Cohérence des réponses (pourquoi elle divague, et les solutions gratuites)
@@ -259,17 +267,15 @@ d'excitation… », il y a 3 causes possibles, toutes corrigeables gratuitement 
    `"temperature": 0.4` ou `"repeat_penalty": 1.3` dans
    `%LOCALAPPDATA%\NovaHud\chloe.json`.
 2. **Le modèle est TROP compressé** : `Q3_K_S` est la compression la plus
-   forte de Llama-3.2-3B — c'est la cause principale des phrases cassées.
-   **Solution gratuite recommandée** : télécharger le MÊME modèle en
-   `Q4_K_M` (plus précis, ~400 Mo de RAM en plus, vitesse quasi identique) :
+   forte — c'est la cause principale des phrases cassées.
+   **Solution gratuite recommandée** : le **Qwen3-4B abliterated en
+   Q4_K_M** (plus cohérent, sans refus, ~2,5-3 Go de RAM) :
    ```powershell
-   ollama pull hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M
+   ollama pull hf.co/mradermacher/Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M
    ```
-   puis dans `%LOCALAPPDATA%\NovaHud\chloe.json`, change la ligne du modèle :
-   ```json
-   "model": "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M"
-   ```
-   C'est la meilleure amélioration qualité/prix (gratuite) possible sur ton PC.
+   **Rien d'autre à faire** : NOVA bascule toute seule dessus au
+   prochain démarrage ou au prochain message. Alternative du même poids :
+   `ollama pull huihui_ai/gemma3-abliterated:4b`.
 3. **Vitesse : c'est la physique du CPU.** Le code ne peut pas rendre ton
    processeur plus rapide. Changer d'Ollama ne changerait rien (même calcul).
    Un modèle PLUS GROS serait encore plus lent. Les seuls leviers restent :
