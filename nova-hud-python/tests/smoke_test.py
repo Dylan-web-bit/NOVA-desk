@@ -634,7 +634,44 @@ except RuntimeError as e:
     check("404 : liste des modeles installes affichee",
           "llama3:8b" in str(e) and "mistral:7b" in str(e))
 
-# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
+# ---------- 13septies. Etagere : message 404/0 modele parlant ----
+class FakeTagsVidesWorker(FakeRepairRequests):
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": []})
+
+
+fakeVW = FakeTagsVidesWorker()
+chloe_mod.requests = fakeVW
+brainVW = chloe_mod.ChloeBrain()
+brainVW.config["model"] = MODELE_Q3
+res_v = {}
+w_v = OllamaCheckWorker(brainVW)
+w_v.checked.connect(lambda a, b, c: res_v.update({"msg": b}))
+w_v.run()
+check("Etagere : 0 modele -> conseil OLLAMA_MODELS affiche",
+      "AUCUN mod\u00e8le" in res_v.get("msg", "")
+      and "OLLAMA_MODELS" in res_v.get("msg", ""))
+
+
+class FakeAutresModelesWorker(FakeRepairRequests):
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": [{"name": "llama3:8b"},
+                                         {"name": "mistral:7b"}]})
+
+
+fakeAW = FakeAutresModelesWorker()
+chloe_mod.requests = fakeAW
+brainAW = chloe_mod.ChloeBrain()
+brainAW.config["model"] = MODELE_Q3
+res_a = {}
+w_a = OllamaCheckWorker(brainAW)
+w_a.checked.connect(lambda a, b, c: res_a.update({"msg": b}))
+w_a.run()
+check("Etagere : modele absent -> liste des installes affichee",
+      "ABSENT" in res_a.get("msg", "")
+      and "llama3:8b" in res_a.get("msg", ""))
+
+# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",
       not chloe_mod.TtsWorker.disponible())

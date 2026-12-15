@@ -1174,7 +1174,14 @@ class OllamaCheckWorker(QThread):
                        apres[:40] + ")")
             self.checked.emit(True, msg + gpu_txt, True)
         else:
-            self.checked.emit(True, "en marche \u00b7 mod\u00e8le ABSENT", False)
+            noms_vus = [n for n in noms if n]
+            if not noms_vus:
+                msg = ("en marche \u00b7 AUCUN mod\u00e8le install\u00e9 "
+                       "(ollama list / OLLAMA_MODELS)")
+            else:
+                msg = ("en marche \u00b7 mod\u00e8le ABSENT (install\u00e9s : " +
+                       ", ".join(n[:28] for n in noms_vus[:3]) + ")")
+            self.checked.emit(True, msg, False)
 
 
 class ShelfTab(QWidget):
