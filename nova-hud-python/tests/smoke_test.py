@@ -426,6 +426,64 @@ tag, rep = brainS.ask("mode scenario sec", mode="scenario")
 check("scenario seche -> repli dans le style",
       "ça marche" not in rep and "envie" in rep)
 
+# ---------- 13bis. zero refus + reglages CPU/RAM ----------
+check("refus etendu : 'je ne peux pas faire' detecte",
+      chloe_mod.est_refus("je ne peux pas faire \u00e7a bb"))
+check("refus etendu : 'je suis un assistant' detecte",
+      chloe_mod.est_refus("je suis un assistant virtuel bb"))
+check("refus etendu : 'contenu inappropri\u00e9' detecte",
+      chloe_mod.est_refus("ce contenu inappropri\u00e9, d\u00e9sol\u00e9"))
+check("refus etendu : 'je ne dois pas' detecte",
+      chloe_mod.est_refus("je ne dois pas te r\u00e9pondre"))
+check("pas de faux positif : 'je ne peux plus attendre'",
+      not chloe_mod.est_refus("je ne peux plus attendre bb, j'ai trop "
+                              "envie de toi tout de suite"))
+check("reponse normale jamais vue comme refus",
+      not chloe_mod.est_refus(LONGUE))
+
+import inspect as _insp
+src_dm = _insp.getsource(chloe_mod.ChloeBrain._ask_dm)
+src_sc = _insp.getsource(chloe_mod.ChloeBrain._ask_scenario)
+check("rappel refus renforce (Chloe)", "JAMAIS de refus" in src_dm)
+check("rappel refus renforce (Penny)", "JAMAIS de refus" in src_sc)
+
+
+class FakeReglages(FakeRequests):
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(json or {})
+        return _FakeResp("ok bb")
+
+
+fakeG = FakeReglages()
+chloe_mod.requests = fakeG
+brainG = chloe_mod.ChloeBrain()
+brainG.config["num_thread"] = 4
+brainG.config["num_ctx"] = 1024
+brainG.config["keep_alive"] = 1800
+brainG.ask("test reglages cpu")
+envG = [j for j in fakeG.calls if isinstance(j, dict) and j.get("options")]
+check("num_thread chloe.json -> payload (4)",
+      any(j["options"].get("num_thread") == 4 for j in envG))
+check("num_ctx chloe.json -> payload (1024)",
+      any(j["options"].get("num_ctx") == 1024 for j in envG))
+check("keep_alive chloe.json -> payload (1800)",
+      any(j.get("keep_alive") == 1800 for j in envG))
+
+brainG2 = chloe_mod.ChloeBrain()
+brainG2.ask("test reglages defaut")
+envG2 = [j for j in fakeG.calls if isinstance(j, dict) and j.get("options")]
+check("defauts sans override (num_thread / num_ctx / keep_alive)",
+      envG2[-1]["options"].get("num_thread") == chloe_mod.NUM_THREADS
+      and envG2[-1]["options"].get("num_ctx") == 2048
+      and envG2[-1].get("keep_alive") == -1)
+
+brainG3 = chloe_mod.ChloeBrain()
+brainG3.config["keep_alive"] = "30m"
+brainG3.ask("test keep alive string")
+envG3 = [j for j in fakeG.calls if isinstance(j, dict) and j.get("options")]
+check("keep_alive chaine '30m' accepte (delai RAM libre)",
+      any(j.get("keep_alive") == "30m" for j in envG3))
+
 # ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",

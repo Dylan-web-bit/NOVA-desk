@@ -165,8 +165,9 @@ Comportement :
   il utilise tous les cœurs disponibles (plafonné à 8).
 - **Modèle toujours en RAM** (`keep_alive: -1`) : plus de délai de
   chargement, même au premier message. Comptez ~1,5-2 Go de RAM occupés
-  en permanence par le modèle — pour revenir à l'ancien comportement,
-  remplacez `KEEP_ALIVE = "-1"` par `"1h"` dans `nova/chloe.py`.
+  en permanence par le modèle — pour libérer la RAM après un délai,
+  ajoutez par exemple `"keep_alive": "30m"` dans
+  `%LOCALAPPDATA%\NovaHud\chloe.json` (voir la section CPU / RAM ci-dessous).
 - **Échauffement automatique** : au démarrage de NOVA et après
   **Lancer Ollama**, le modèle est chargé en silence avant ton premier
   message — la 1re réponse est aussi rapide que les suivantes.
@@ -199,6 +200,52 @@ Comportement :
   `%LOCALAPPDATA%\NovaHud\chloe_history.json` (40 derniers échanges par
   mode) — il ne quitte jamais ton PC.
 - Le bot Discord d'origine continue de fonctionner exactement comme avant.
+
+## CPU / RAM : ce qui est normal, ce qu'on peut regler
+
+**100% de CPU pendant quelques secondes a chaque message, c'est normal.**
+Le modele tourne sur ton processeur : pendant qu'il ecrit sa reponse, il
+utilise tous les coeurs disponibles. C'est bref (quelques secondes) et
+ca retombe a zero des que la reponse est finie. **~1,5-2 Go de RAM occupes
+en permanence, c'est normal aussi** : c'est le modele garde en RAM
+(`keep_alive: -1`) pour que les reponses soient rapides a chaque message.
+
+### Les boutons de reglage (dans %LOCALAPPDATA%\NovaHud\chloe.json)
+
+Ajoute une des cles suivantes dans `chloe.json` (fichier texte JSON,
+NOVA la lit au prochain message, sans rien reinstaller) :
+
+| Cle | Valeur | Effet |
+|-----|--------|-------|
+| `"num_thread"` | 1 a 16 | Nombre de coeurs utilises. `4` ou `2` = CPU moins charge (reponse un peu plus lente). Defaut : tous les coeurs (max 8). |
+| `"num_ctx"` | 512 a 32768 | Memoire du contexte. `1024` = moins de RAM (les personas tiennent largement). Defaut : 2048. |
+| `"keep_alive"` | `-1`, secondes, ou `"30m"` | Combien de temps le modele reste en RAM. `1800` ou `"30m"` = RAM liberee apres 30 min sans message (le prochain message rechargera le modele, quelques secondes de plus). Defaut : `-1` (toujours en RAM). |
+| `"num_predict"` | 16 a 2048 | Longueur MAXIMUM d'une reponse (280 par defaut). |
+
+Exemple pour un PC modeste (CPU plus doux, RAM plus legerre) :
+
+```json
+{
+    "host": "http://127.0.0.1:11434",
+    "model": "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q3_K_S",
+    "num_thread": 4,
+    "num_ctx": 1024,
+    "keep_alive": "30m"
+}
+```
+
+### Faut-il un modele plus gros ? Faut-il changer d'Ollama ?
+
+- **NON pour un modele plus gros.** Un modele 2x plus gros demande 2x
+  plus de RAM et 2x plus de calcul : sur le meme PC, il serait PLUS lent,
+  avec PLUS de CPU/RAM. Les comportements viennent des personas, pas de
+  la taille du modele.
+- **NON pour changer d'Ollama.** Ollama est deja gratuit et tres bon.
+  Une autre application (LM Studio, llama.cpp...) ferait le meme calcul
+  avec le meme modele : ni plus vite, ni moins de RAM.
+- Le seul vrai saut de vitesse est une **carte graphique NVIDIA** :
+  Ollama l'utilise tout seul (l'Etagere affiche `GPU: <nom>` quand elle
+  est detectee). Sans GPU, le petit modele Q3_K_S reste le bon choix.
 
 
 ## Structure
