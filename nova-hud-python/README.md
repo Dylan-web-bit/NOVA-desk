@@ -288,6 +288,33 @@ minimum 3 phrases (~20 mots), ponctuation uniquement des virgules (jamais
 de `. ! : ;`), émojis hors liste autorisée supprimés, jamais de question
 en Penny.
 
+## Installer les modèles sur un autre disque (E:, D:…)
+
+Par défaut, Ollama met les modèles dans `C:\Users\<ton nom>\.ollama\models`.
+Si C: manque de place, NOVA peut lancer Ollama avec l'emplacement de ton
+choix, automatiquement :
+
+1. **Crée le dossier** `E:\OllamaModels` dans l'Explorateur (ou sur le
+   disque de ton choix — D:, F:… fonctionnent aussi).
+2. **Quitte l'application Ollama** : icône près de l'horloge →
+   **Quit Ollama** (sinon c'est l'ancienne instance, avec C:, qui répond).
+3. Dans NOVA, onglet **Étagère** → clique **Lancer Ollama** : NOVA
+   transmet automatiquement `OLLAMA_MODELS=E:\OllamaModels` au serveur.
+4. Télécharge le modèle (bouton **Télécharger le modèle** ou
+   `ollama pull …`) : il s'installe sur **E:**.
+
+Si tu as déjà déplacé tes modèles avec la variable Windows
+(`setx OLLAMA_MODELS`), tout ça fonctionne aussi — NOVA respecte la
+variable existante ; le dossier détecté s'applique seulement si la
+variable ne dit rien d'autre.
+
+Pour forcer un emplacement précis (autre nom de dossier), ajoute dans
+`%LOCALAPPDATA%\NovaHud\chloe.json` :
+```json
+"ollama_models": "E:\\MonDossierDeModeles"
+```
+Ce chemin est prioritaire sur la détection automatique.
+
 
 ## Structure
 

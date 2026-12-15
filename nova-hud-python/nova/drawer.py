@@ -73,6 +73,33 @@ TO_AR = {"Ar": 1.0, "USD": 4650.0, "EUR": 5050.0}
 # flash attention + cache KV quantifie = reponses plus rapides et
 # moins de RAM (gratuit, applique automatiquement).
 OLLAMA_ENV = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"}
+
+
+def _dossier_modeles(config=None):
+    """Dossier des modeles sur un disque avec de la place.
+    Priorite : cle "ollama_models" de chloe.json, sinon un dossier
+    de la forme 'X:' + 'OllamaModels' existant (E:, D:...). None
+    sinon -> Ollama garde son dossier par defaut sur C:."""
+    if config:
+        chemin = str(config.get("ollama_models") or "").strip()
+        if chemin and os.path.isdir(chemin):
+            return chemin
+    for lettre in "DEFGHIJKLMNOPQRSTUVWXYZ":
+        candidat = "{}:\\OllamaModels".format(lettre)
+        if os.path.isdir(candidat):
+            return candidat
+    return None
+
+
+def _env_ollama(config=None):
+    """Environnement pour ollama serve / pull : reglages de vitesse
+    + dossier de modeles sur le disque qui a de la place."""
+    env = dict(os.environ)
+    env.update(OLLAMA_ENV)
+    dossier = _dossier_modeles(config)
+    if dossier:
+        env["OLLAMA_MODELS"] = dossier
+    return env
 CURRENCY_LABELS = [("Ar", "Ar"), ("USD", "$"), ("EUR", "\u20ac")]
 
 WEEKDAYS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi",
@@ -1441,10 +1468,11 @@ class ShelfTab(QWidget):
                 "Ollama non install\u00e9 \u2014 ollama.com/download")
             return
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        env = _env_ollama(self._brain.config)
         try:
             subprocess.Popen([exe, "pull", modele], creationflags=flags,
                              stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+                             stderr=subprocess.DEVNULL, env=env)
         except OSError as e:
             self.chloe_state_lbl.setText(
                 "t\u00e9l\u00e9chargement impossible : {}".format(str(e)[:60]))
@@ -1503,8 +1531,8 @@ class ShelfTab(QWidget):
                 "color:#FF6B2B; font-size:10px;")
             return
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        env = dict(os.environ)
-        env.update(OLLAMA_ENV)
+        env = _env_ollama(getattr(self, "_brain", None)
+                          and self._brain.config or None)
         try:
             subprocess.Popen([exe, "serve"], creationflags=flags,
                              stdout=subprocess.DEVNULL,

@@ -671,7 +671,33 @@ check("Etagere : modele absent -> liste des installes affichee",
       "ABSENT" in res_a.get("msg", "")
       and "llama3:8b" in res_a.get("msg", ""))
 
-# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
+# ---------- 13huities. modeles installes sur le disque E: -------
+import nova.drawer as _dr
+from nova.drawer import _dossier_modeles, _env_ollama
+_vraie_isdir = _dr.os.path.isdir
+try:
+    _dr.os.path.isdir = lambda p: False
+    check("aucun dossier special -> None (defaut C:)",
+          _dossier_modeles(None) is None)
+    _dr.os.path.isdir = lambda p: p == "E:\\OllamaModels"
+    check("E:\\OllamaModels detecte automatiquement",
+          _dossier_modeles(None) == "E:\\OllamaModels")
+    _dr.os.path.isdir = lambda p: p == "E:\\MesModeles"
+    check("cle ollama_models de chloe.json prioritaire",
+          _dossier_modeles({"ollama_models": "E:\\MesModeles"})
+          == "E:\\MesModeles")
+    check("dossier inexistant ignore",
+          _dossier_modeles({"ollama_models": "C:\\rien"}) is None)
+    env_d = _env_ollama({"ollama_models": "E:\\MesModeles"})
+    check("env ollama : OLLAMA_MODELS transmis au serveur",
+          env_d.get("OLLAMA_MODELS") == "E:\\MesModeles")
+    check("env ollama : reglages vitesse inclus",
+          env_d.get("OLLAMA_FLASH_ATTENTION") == "1"
+          and env_d.get("OLLAMA_KV_CACHE_TYPE") == "q8_0")
+finally:
+    _dr.os.path.isdir = _vraie_isdir
+
+# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",
       not chloe_mod.TtsWorker.disponible())
