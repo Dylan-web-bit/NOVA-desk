@@ -484,6 +484,58 @@ envG3 = [j for j in fakeG.calls if isinstance(j, dict) and j.get("options")]
 check("keep_alive chaine '30m' accepte (delai RAM libre)",
       any(j.get("keep_alive") == "30m" for j in envG3))
 
+# ---------- 13ter. coherence : temperature + style Penny ----------
+check("temperature 0.75 par defaut (plus coherente)",
+      chloe_mod.OPTIONS_CHAT.get("temperature") == 0.75)
+check("repeat_penalty 1.15 par defaut (moins de repetitions)",
+      chloe_mod.OPTIONS_CHAT.get("repeat_penalty") == 1.15)
+check("hors style : point detecte",
+      chloe_mod.est_hors_style("je pense \u00e0 toi bb. tu me manques"))
+check("hors style : exclamation detectee",
+      chloe_mod.est_hors_style("trop envie de toi !"))
+check("hors style : deux-points detectes",
+      chloe_mod.est_hors_style("je veux \u00e7a : tout de suite"))
+check("style correct : virgules seulement",
+      not chloe_mod.est_hors_style(LONGUE))
+check("corriger_style : point remplace par virgule",
+      chloe_mod.corriger_style("trop envie bb. je pense \u00e0 toi")
+      == "trop envie bb, je pense \u00e0 toi")
+check("corriger_style : bords nettoyes",
+      chloe_mod.corriger_style(". coucou bb !") == "coucou bb")
+
+brainT = chloe_mod.ChloeBrain()
+brainT.config["temperature"] = 0.4
+brainT.config["repeat_penalty"] = 1.3
+brainT.ask("test coherence reglages")
+envT = [j for j in fakeG.calls if isinstance(j, dict) and j.get("options")]
+check("temperature chloe.json -> payload (0.4)",
+      any(j["options"].get("temperature") == 0.4 for j in envT))
+check("repeat_penalty chloe.json -> payload (1.3)",
+      any(j["options"].get("repeat_penalty") == 1.3 for j in envT))
+
+
+class FakePonctuation(FakeRequests):
+    """Penny qui met un point (regle 24 violee) : le pipeline BOT
+    corrige deja . ! : ; en virgules, corriger_style garantit le
+    reste -> jamais de ponctuation interdite affichee."""
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(url)
+        return _FakeResp("mmmh bb je pense \u00e0 toi tout de suite, "
+                         "j'ai trop envie de toi l\u00e0! je te veux "
+                         "maintenant. tu me manques trop")
+
+fakeQ = FakePonctuation()
+chloe_mod.requests = fakeQ
+brainQ = chloe_mod.ChloeBrain()
+tag, rep = brainQ.ask("mode scenario ponctuation", mode="scenario")
+check("scenario : regle 24 appliquee (jamais de . ! : ;)",
+      "." not in rep and "!" not in rep and ":" not in rep
+      and ";" not in rep)
+check("scenario : texte garde apres correction",
+      "je pense \u00e0 toi" in rep and "tu me manques" in rep)
+check("scenario : corrige sans message gache (1 seul appel)",
+      len([u for u in fakeQ.calls if "/api/chat" in u]) == 1)
+
 # ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",

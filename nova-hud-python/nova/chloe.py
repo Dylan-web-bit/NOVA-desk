@@ -44,8 +44,13 @@ NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
 # d'origine (~8-10 phrases possibles). Pour l'ajuster sans toucher
 # au code, ajoute "num_predict": <nombre> dans
 # %LOCALAPPDATA%/NovaHud/chloe.json.
-OPTIONS_CHAT = {"temperature": 0.9, "num_predict": 280,
-                "num_ctx": 2048, "num_thread": NUM_THREADS}
+# temperature 0.75 (au lieu de 0.9) : le modele divague beaucoup
+# moins, reste joueuse. Les reponses incoherentes du style "couche
+# dans un reflexe d'excitation" viennent d'une temperature trop
+# haute sur un petit modele tres comprime (Q3_K_S).
+OPTIONS_CHAT = {"temperature": 0.75, "num_predict": 280,
+                "num_ctx": 2048, "num_thread": NUM_THREADS,
+                "repeat_penalty": 1.15}
 # Modele garde en RAM en permanence : plus de delai de
 # chargement, meme au premier message apres le demarrage.
 # (comptez ~1.5-2 Go de RAM occupes par le modele)
@@ -187,6 +192,26 @@ def question_absurde(texte):
 
 def contient_question(texte):
     return '?' in texte
+
+
+# Regles 8, 24 et 32 des personas Penny : ponctuation UNIQUEMENT
+# "," (jamais de point, point d'exclamation ou deux-points).
+def est_hors_style(texte):
+    return bool(re.search(r'[.!:;]', texte))
+
+
+RAPPEL_STYLE = ("PONCTUATION INTERDITE : tu as utilis\u00e9 un point, un "
+                "point d'exclamation ou des deux-points. Ta ponctuation "
+                "est UNIQUEMENT des virgules, tout en minuscules, comme "
+                "dans un vrai texto. R\u00e9\u00e9cris ta r\u00e9ponse enti\u00e8rement "
+                "en respectant ta fa\u00e7on d'\u00e9crire.")
+
+
+def corriger_style(texte):
+    """Correction finale garantie : remplace la ponctuation
+    interdite (. ! : ;) par des virgules, nettoie les bords."""
+    texte = re.sub(r'[.!:;]+', ',', texte)
+    return re.sub(r'^\s*,+|,\s*$', '', texte).strip()
 
 
 def corriger_virgules(texte):
@@ -517,6 +542,15 @@ class ChloeBrain(object):
         ka = self.config.get("keep_alive")
         if isinstance(ka, int) or isinstance(ka, str) and ka.strip():
             keep_alive = ka
+        # "temperature" (0.1-1.5) : plus bas = plus coherente,
+        # plus haut = plus surprise. "repeat_penalty" (1.0-1.5) :
+        # plus haut = moins de repetitions.
+        tp = self.config.get("temperature")
+        if isinstance(tp, (int, float)) and 0.1 <= tp <= 1.5:
+            options["temperature"] = tp
+        rp = self.config.get("repeat_penalty")
+        if isinstance(rp, (int, float)) and 1.0 <= rp <= 1.5:
+            options["repeat_penalty"] = rp
         r = requests.post(host + "/api/chat", json={
             "model": self.config["model"],
             "messages": messages,
@@ -649,6 +683,7 @@ class ChloeBrain(object):
         if reponse is None or message_trop_sec(reponse):
             reponse = "bb ma co a coupé mais j'ai trop envie de toi là, " \
                       "renvoie ton message vite \U0001F525"
+        reponse = corriger_style(reponse)
         if trop_de_virgules(reponse):
             reponse = corriger_virgules(reponse)
         if contient_question(reponse):

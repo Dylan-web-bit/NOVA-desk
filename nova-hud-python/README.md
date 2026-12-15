@@ -248,6 +248,41 @@ Exemple pour un PC modeste (CPU plus doux, RAM plus legerre) :
   est detectee). Sans GPU, le petit modele Q3_K_S reste le bon choix.
 
 
+## Cohérence des réponses (pourquoi elle divague, et les solutions gratuites)
+
+Si elle répond des phrases incohérentes du genre « couché dans un réflexe
+d'excitation… », il y a 3 causes possibles, toutes corrigeables gratuitement :
+
+1. **Température trop haute (CORRIGÉ automatiquement)** : NOVA utilise
+   maintenant `temperature: 0.75` (au lieu de 0.9) et `repeat_penalty: 1.15`
+   — elle divague beaucoup moins et se répète moins. Pour ajuster :
+   `"temperature": 0.4` ou `"repeat_penalty": 1.3` dans
+   `%LOCALAPPDATA%\NovaHud\chloe.json`.
+2. **Le modèle est TROP compressé** : `Q3_K_S` est la compression la plus
+   forte de Llama-3.2-3B — c'est la cause principale des phrases cassées.
+   **Solution gratuite recommandée** : télécharger le MÊME modèle en
+   `Q4_K_M` (plus précis, ~400 Mo de RAM en plus, vitesse quasi identique) :
+   ```powershell
+   ollama pull hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M
+   ```
+   puis dans `%LOCALAPPDATA%\NovaHud\chloe.json`, change la ligne du modèle :
+   ```json
+   "model": "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M"
+   ```
+   C'est la meilleure amélioration qualité/prix (gratuite) possible sur ton PC.
+3. **Vitesse : c'est la physique du CPU.** Le code ne peut pas rendre ton
+   processeur plus rapide. Changer d'Ollama ne changerait rien (même calcul).
+   Un modèle PLUS GROS serait encore plus lent. Les seuls leviers restent :
+   moins de `num_thread` (plus doux), modèle déjà en RAM (fait), et surtout
+   **une carte graphique NVIDIA** si tu en as une.
+
+Règles de tes personas désormais garanties mécaniquement (appliquées au
+texte AVANT affichage, même si le modèle oublie) : jamais de refus visible,
+minimum 3 phrases (~20 mots), ponctuation uniquement des virgules (jamais
+de `. ! : ;`), émojis hors liste autorisée supprimés, jamais de question
+en Penny.
+
+
 ## Structure
 
 ```
