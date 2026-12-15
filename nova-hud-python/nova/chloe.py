@@ -551,7 +551,17 @@ class ChloeBrain(object):
                 raise
             avant = str(self.config.get("model") or "")
             if not self.resoudre_modele():
-                raise self._erreur_ollama(e, statut)
+                noms = self._noms_modeles()
+                if not noms:
+                    raise RuntimeError(
+                        "Ollama ne voit AUCUN modele installe : les "
+                        "modeles ont ete deplaces ? Verifie 'ollama "
+                        "list' et la variable OLLAMA_MODELS")
+                raise RuntimeError(
+                    "Modele '{}' introuvable chez Ollama. Modeles "
+                    "installes : {}".format(
+                        self.config.get("model"),
+                        ", ".join(noms[:5]) or "aucun"))
             apres = str(self.config.get("model") or "")
             if apres.lower() == avant.lower():
                 raise self._erreur_ollama(e, statut)

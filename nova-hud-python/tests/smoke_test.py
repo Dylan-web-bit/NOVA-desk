@@ -583,7 +583,58 @@ check("modele absent -> repli sur le 4B prefere",
       brainY.resoudre_modele([MODELE_4B]) is True
       and brainY.config.get("model") == MODELE_4B)
 
-# ---------- 14. voix TTS isolee ----------
+# ---------- 13sexies. erreur 404 parlante (modeles deplaces) ----
+class _Err404(Exception):
+    pass
+
+
+class FakeTagsVides(object):
+    HTTPError = _Err404
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": []})
+    def post(self, url, json=None, timeout=None):
+        err = _Err404("404")
+        err.response = type("R", (), {"status_code": 404})()
+        raise err
+
+
+fakeV = FakeTagsVides()
+chloe_mod.requests = fakeV
+brainV2 = chloe_mod.ChloeBrain()
+brainV2.config["model"] = MODELE_Q3
+try:
+    brainV2.ask("test tags vides")
+    check("404 + aucun modele installe : exception", False)
+except RuntimeError as e:
+    check("404 + aucun modele installe : exception", True)
+    check("404 + aucun modele : conseil OLLAMA_MODELS affiche",
+          "AUCUN modele" in str(e) and "OLLAMA_MODELS" in str(e))
+
+
+class FakeAutresModeles(object):
+    HTTPError = _Err404
+    def get(self, url, timeout=None):
+        return _FakeRespTags({"models": [{"name": "llama3:8b"},
+                                         {"name": "mistral:7b"}]})
+    def post(self, url, json=None, timeout=None):
+        err = _Err404("404")
+        err.response = type("R", (), {"status_code": 404})()
+        raise err
+
+
+fakeA2 = FakeAutresModeles()
+chloe_mod.requests = fakeA2
+brainA2 = chloe_mod.ChloeBrain()
+brainA2.config["model"] = MODELE_Q3
+try:
+    brainA2.ask("test autres modeles")
+    check("404 + autres modeles : exception", False)
+except RuntimeError as e:
+    check("404 + autres modeles : exception", True)
+    check("404 : liste des modeles installes affichee",
+          "llama3:8b" in str(e) and "mistral:7b" in str(e))
+
+# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",
       not chloe_mod.TtsWorker.disponible())
