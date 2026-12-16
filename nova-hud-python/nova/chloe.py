@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 
 try:
     import requests
@@ -223,12 +224,28 @@ MOTS_REFUS = [
     'pas répondre à cette demande',
     'je suis desolee', 'je suis désolée',
     'impossible de repondre',
+    # Refus anglais de gpt-oss (apostrophe typographique ou
+    # non, la normalisation de est_refus gere les deux).
+    "i'm sorry", 'sorry, but', 'can\'t comply',
+    'cannot comply', "can't do that", 'can\'t assist',
+    "can't provide", "i won't", 'unable to comply',
+    'against my guidelines', 'against my policies',
 ]
 
 
+def _normaliser_refus(texte):
+    """Normalisation pour la detection de refus : minuscules,
+    apostrophes typographiques (' U+2019 / ' U+2018) -> droites,
+    accents retires (desolee == désolée). Les modeles cloud
+    (gpt-oss) melangent les styles : i can’t / i can't / desolee."""
+    texte = unicodedata.normalize("NFD", str(texte))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))
+    return texte.lower().replace("\u2019", "'").replace("\u2018", "'")
+
+
 def est_refus(texte):
-    texte = texte.lower()
-    return any(mot in texte for mot in MOTS_REFUS)
+    texte = _normaliser_refus(texte)
+    return any(_normaliser_refus(mot) in texte for mot in MOTS_REFUS)
 
 
 CONFUSION_GENRE = ['ma bite', 'ma queue', 'mon pénis', 'ta chatte']

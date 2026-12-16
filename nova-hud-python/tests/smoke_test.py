@@ -1062,6 +1062,17 @@ check("anti-censure : pas de faux positif "
       not chloe_mod.est_refus(
           "je ne peux plus attendre bb viens vite que je te saute "
           "dessus ce soir"))
+check("anti-censure : refus anglais gpt-oss detecte "
+      "(apostrophe typographique ou droite)",
+      chloe_mod.est_refus(
+          "i\u2019m sorry, but i can\u2019t comply with that")
+      and chloe_mod.est_refus(
+          "i'm sorry, but i can't comply with that"))
+check("anti-censure : pas de faux positif sur 'sorry bb' "
+      "(style de Chloe)",
+      not chloe_mod.est_refus(
+          "sorry bb je pense a toi toute la journee j'ai trop envie "
+          "de toi ce soir viens vite que je m'occupe de toi"))
 
 class FakeDoubleRoute(FakeRequests):
     """groq.com -> refus du modele cloud ; /api/chat -> modele local

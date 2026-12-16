@@ -375,7 +375,9 @@ Pour en changer :
   serveur** : quand ils répondent « je suis désolée, je ne peux
   pas répondre à cette demande », aucun prompt ne peut les faire
   changer d'avis à 100 %. Ce n'est PAS un bug de NOVA.
-- NOVA détecte désormais ce refus exact (avec ou sans accents) et
+- NOVA détecte désormais ce refus exact (avec ou sans
+  accents, apostrophes typographiques « can’t » comprises,
+  même en anglais) et
   **bascule toute seule sur ton modèle local abliterated** (non
   censuré, ex. `Qwen3-4B-Instruct-2507-abliterated` sur ton disque
   E:) : la réponse affichée vient du modèle local, sans que tu
