@@ -164,7 +164,8 @@ check("DM : appel /api/chat", any("/api/chat" in u for u in fake.calls))
 
 fake.next_content = "je suis une ia desolee"
 tag, rep = brain.ask("toujours la")
-check("DM : refus -> repli anti-refus", "plaisir de te lire" in rep)
+check("DM : refus -> reponse du modele affichee (jamais de repli)",
+      "je suis une ia" in rep)
 
 fake.next_content = ("je te prends entre mes mains ma bite dur, je "
                      "sens que tu vas pas tenir longtemps, je te vide "
@@ -426,20 +427,20 @@ fakeS = FakeToujoursSeche()
 chloe_mod.requests = fakeS
 brainS = chloe_mod.ChloeBrain()
 tag, rep = brainS.ask("coucou")
-check("toujours seche -> repli dans le style (jamais 'ça marche')",
-      "ça marche" not in rep)
+check("toujours seche : reponse du modele affichee, jamais de texte invente",
+      "ça marche" in rep)
 tag, rep = brainS.ask("mode scenario sec", mode="scenario")
-check("scenario seche -> repli dans le style",
-      "ça marche" not in rep and "envie" in rep)
-check("scenario seche : plus jamais le faux 'ma co a coupé'",
+check("scenario seche : reponse du modele affichee, aucun repli",
+      "ça marche" in rep)
+check("aucun faux texte 'ma co a coupe' nulle part",
       "ma co a coup" not in rep)
 check("diagnostic : reponse rejetee tracee dans diagnostic.log",
       os.path.isfile(os.path.join(os.environ["LOCALAPPDATA"], "NovaHud",
                                   "diagnostic.log")))
-rep1 = brainS.ask("scenario sec rotation 1", mode="scenario")[1]
-rep2 = brainS.ask("scenario sec rotation 2", mode="scenario")[1]
-check("replis scenario : rotation, jamais deux fois le meme",
-      rep1 != rep2)
+check("plus aucun mecanisme de texte de secours dans le code",
+      not hasattr(chloe_mod.ChloeBrain, "_reprise_seche")
+      and not hasattr(chloe_mod, "REPRISES_SCENARIO")
+      and chloe_mod.ChloeBrain.ask.__doc__ is not None)
 
 # ---------- 13bis. zero refus + reglages CPU/RAM ----------
 check("refus etendu : 'je ne peux pas faire' detecte",

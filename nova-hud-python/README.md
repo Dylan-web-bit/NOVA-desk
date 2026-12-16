@@ -156,11 +156,12 @@ Comportement :
 - **Chloé hors ligne ?** Vérifie dans l'onglet **Étagère** que ta
   **clé API Groq** est bien collée et que le statut est vert
   (**Groq connecté**). NOVA réessaie à chaque message, sans blocage.
-- **Réponses bizarres ou trop courtes ?** Quand la vraie réponse du
-  modèle est rejetée 2 fois (trop courte, refus...), NOVA affiche un
-  texte de secours dans le style et **note la raison exacte** dans
-  `%LOCALAPPDATA%\NovaHud\diagnostic.log` — envoie ce fichier si tu
-  veux que la cause soit corrigée précisément.
+- **Réponses bizarres ou trop courtes ?** NOVA n'invente JAMAIS de
+  texte de secours : c'est toujours la réponse du modèle (Groq) qui
+  est affichée. Si elle est rejetée par les contrôles, NOVA rejoue
+  avec un rappel (3 essais) puis l'affiche telle quelle, et **note
+  la raison exacte** dans `%LOCALAPPDATA%\NovaHud\diagnostic.log` —
+  envoie ce fichier si tu veux que la cause soit corrigée précisément.
 
 ## Vitesse des réponses (optimisé vs le BOT)
 

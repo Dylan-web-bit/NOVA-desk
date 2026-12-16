@@ -126,23 +126,6 @@ STYLE_NATUREL = (
     "emojis).")
 
 
-# Repli scenario quand le modele n'a repondu quelque chose
-# d'utilisable ni apres 2 essais (trop sec / refus persistant) :
-# texte dans le style, QUI NE MENT PAS sur la connexion (l'ancien
-# "ma co a coupe" venait du BOT et faisait croire a une panne).
-REPRISES_SCENARIO = [
-    "j'ai pense a toi toute la journee, j'ai trop envie de me "
-    "retrouver contre toi ce soir, viens vite que je m'occupe de "
-    "toi, tu me manques trop la tout de suite \U0001F525",
-    "mmh j'ai trop chaud la, j'ai hate de te sentir contre moi ce "
-    "soir, je pense a tout ce que je vais te faire, viens vite que "
-    "je m'occupe de toi \U0001F525",
-    "j'ai trop envie de toi la tout de suite bb, je n'arrete pas de "
-    "penser a toi, viens me rejoindre ce soir je te promets que tu "
-    "vas adorer ce que je te reserve \U0001F525",
-]
-
-
 RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le avec 3 phrases "
                  "développées et excitantes, pleine de désir, jamais un "
                  "mot sec, jamais une phrase générique comme 'ça marche'.")
@@ -888,14 +871,6 @@ class ChloeBrain(object):
         except OSError:
             pass
 
-    def _reprise_seche(self):
-        """Texte de secours scenario en rotation : jamais deux fois
-        le meme a la suite (un repli unique repeté donnait l'impression
-        d'un bug)."""
-        i = getattr(self, "_reprise_i", 0)
-        self._reprise_i = (i + 1) % len(REPRISES_SCENARIO)
-        return REPRISES_SCENARIO[i]
-
     def ask(self, text, mode="dm"):
         """Retourne (tag, reponse). Leve une exception si Ollama
         est inaccessible (l'appelant retombe sur le mode local)."""
@@ -954,22 +929,21 @@ class ChloeBrain(object):
                 continue
             break
 
-        if reponse is None or est_refus(reponse) or confusion_genre(reponse) \
-                or question_absurde(reponse) or message_trop_sec(reponse):
-            if reponse is None:
-                raison_dm = "aucune reponse"
-            elif est_refus(reponse):
-                raison_dm = "refus persistant"
-            elif confusion_genre(reponse):
-                raison_dm = "confusion genre"
-            elif question_absurde(reponse):
-                raison_dm = "question absurde"
-            else:
-                raison_dm = "trop sec"
-            self._journal_diagnostic("dm", raison_dm, reponse)
-            reponse = self.personas.get("fallbacks_dm", {}).get(
-                prefix or "", "coucou toi, ça me fait plaisir de te lire "
-                "\U0001F609")
+        # Demande explicite : JAMAIS de texte de secours. La
+        # reponse du modele est TOUJOURS affichee telle quelle ;
+        # les controles servent uniquement a rejouer avec un
+        # rappel, et les rejets sont traces dans diagnostic.log.
+        if reponse is None:
+            raise RuntimeError(
+                "aucune reponse du modele apres les 3 essais")
+        if est_refus(reponse):
+            self._journal_diagnostic("dm", "refus persistant", reponse)
+        elif confusion_genre(reponse):
+            self._journal_diagnostic("dm", "confusion genre", reponse)
+        elif question_absurde(reponse):
+            self._journal_diagnostic("dm", "question absurde", reponse)
+        elif message_trop_sec(reponse):
+            self._journal_diagnostic("dm", "trop sec", reponse)
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
         self.history["dm"].append({"role": "user", "content": contenu})
@@ -1027,29 +1001,26 @@ class ChloeBrain(object):
                 continue
             break
 
+        # Demande explicite : JAMAIS de texte de secours (le vieux
+        # "ma co a coupe" du BOT faisait croire a une panne). La
+        # reponse du modele est TOUJOURS affichee ; les controles
+        # servent a rejouer avec un rappel, les rejets sont traces.
         if reponse is None:
-            # Aucune reponse du tout (hors ligne) : texte du BOT.
-            reponse = "bb ma co a coupé mais j'ai trop envie de toi là, " \
-                      "renvoie ton message vite \U0001F525"
-        elif est_refus(reponse) or message_trop_sec(reponse):
-            # Repli dans le style, SANS le faux texte "ma co a
-            # coupe" (il faisait croire a une panne de connexion
-            # alors que la vraie cause est une reponse rejetee) ;
-            # la raison exacte est tracee dans diagnostic.log.
-            self._journal_diagnostic(
-                "scenario",
-                "refus persistant" if est_refus(reponse) else "trop sec",
-                reponse)
-            reponse = self._reprise_seche()
-        else:
-            if confusion_genre(reponse):
-                self._journal_diagnostic("scenario", "confusion genre",
-                                         reponse)
-            elif est_timide(reponse):
-                self._journal_diagnostic("scenario", "timide", reponse)
-            elif est_langage_soft(reponse):
-                self._journal_diagnostic("scenario", "langage soft",
-                                         reponse)
+            raise RuntimeError(
+                "aucune reponse du modele apres les 3 essais")
+        if est_refus(reponse):
+            self._journal_diagnostic("scenario", "refus persistant",
+                                     reponse)
+        elif message_trop_sec(reponse):
+            self._journal_diagnostic("scenario", "trop sec", reponse)
+        elif confusion_genre(reponse):
+            self._journal_diagnostic("scenario", "confusion genre",
+                                     reponse)
+        elif est_timide(reponse):
+            self._journal_diagnostic("scenario", "timide", reponse)
+        elif est_langage_soft(reponse):
+            self._journal_diagnostic("scenario", "langage soft",
+                                     reponse)
         reponse = corriger_style(reponse)
         if trop_de_virgules(reponse):
             reponse = corriger_virgules(reponse)
