@@ -1146,6 +1146,60 @@ check("anti-censure : moteur deja ollama -> pas de double essai",
       brainAC3._reponse_locale_si_refus(
           [{"role": "user", "content": "coucou"}]) is None)
 
+class FakeOllamaEtteint(FakeDoubleRoute):
+    """Comme FakeDoubleRoute mais /api/tags ne repond QU'APRES le
+    demarrage silencieux de Ollama (Popen factice)."""
+    def __init__(self):
+        super().__init__()
+        self.ollama_lance = False
+        self.popen_args = []
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            if not self.ollama_lance:
+                raise ConnectionError("ollama eteint")
+            return _FakeRespTags({"models": [
+                {"name": "Qwen3-4B-Instruct-2507-abliterated:Q4_K_M"}]})
+        return _FakeResp("", status=200)
+
+
+fakeAC4 = FakeOllamaEtteint()
+chloe_mod.requests = fakeAC4
+_trouver = chloe_mod._trouver_ollama
+_sous_proc = chloe_mod.subprocess
+
+
+class _FakeSousProcessus(object):
+    DEVNULL = -3
+    def __init__(self, fake):
+        self._fake = fake
+        self.appels = []
+    def Popen(self, *args, **kwargs):
+        self.appels.append(args)
+        self._fake.ollama_lance = True
+        return object()
+
+
+sp = _FakeSousProcessus(fakeAC4)
+chloe_mod._trouver_ollama = lambda: "C:\\Fake\\ollama.exe"
+chloe_mod.subprocess = sp
+brainAC4 = chloe_mod.ChloeBrain()
+brainAC4.config["moteur"] = "groq"
+brainAC4.config["groq_api_key"] = "gsk_ac4"
+brainAC4.config["groq_model"] = "openai/gpt-oss-20b"
+tagAC4, repAC4 = brainAC4.ask("autre demande explicite")
+check("anti-censure : Ollama eteint -> demarre en silence, "
+      "reponse locale",
+      "trop envie" in repAC4 and "je ne peux pas" not in repAC4)
+check("anti-censure : 'ollama serve' lance en arriere-plan",
+      any(len(a) == 1 and a[0][-1] == "serve" for a in sp.appels))
+check("anti-censure : nouvelle detection 'can't continue'",
+      chloe_mod.est_refus(
+          "i\u2019m sorry, but i can\u2019t continue this conversation")
+      and chloe_mod.est_refus("i can't fulfill this request"))
+chloe_mod._trouver_ollama = _trouver
+chloe_mod.subprocess = _sous_proc
+
 chloe_mod.requests = fake
 
 # ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------

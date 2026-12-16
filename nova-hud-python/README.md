@@ -382,8 +382,13 @@ Pour en changer :
   censuré, ex. `Qwen3-4B-Instruct-2507-abliterated` sur ton disque
   E:) : la réponse affichée vient du modèle local, sans que tu
   aies rien à faire.
-- **Condition** : Ollama installé + au moins un modèle (vérifie
-  avec `ollama list`). Sinon, le refus du cloud s'affiche
+- **Zéro manipulation** : même si Ollama est éteint, NOVA le
+  **démarre toute seule en arrière-plan** (aucune fenêtre, avec
+  tes modèles du disque E:) au moment du refus. Premier appel
+  local un peu plus long (chargement du modèle en RAM), ensuite
+  c'est fluide.
+- **Seule condition** : Ollama **installé** + au moins un modèle
+  (vérifie avec `ollama list`). Sinon, le refus du cloud s'affiche
   honnêtement (NOVA n'invente jamais de texte) et la bascule
   manquée est notée dans `%LOCALAPPDATA%\NovaHud\diagnostic.log`.
 - À savoir : le « non censuré, illimité » n'existe QUE en local

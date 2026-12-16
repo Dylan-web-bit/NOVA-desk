@@ -20,6 +20,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -169,6 +170,27 @@ def message_trop_sec(texte):
 # ------------------------------------------------------------
 # Emplacement des fichiers (même dossier que le budget)
 # ------------------------------------------------------------
+def _trouver_ollama():
+    """Chemin de ollama.exe : PATH puis emplacements Windows
+    usuels. None si Ollama n'est pas installe."""
+    exe = shutil.which("ollama")
+    if exe:
+        return exe
+    if os.name == "nt":
+        for base in (os.environ.get("LOCALAPPDATA") or "",
+                     os.environ.get("ProgramFiles") or "",
+                     os.environ.get("ProgramFiles(x86)") or ""):
+            if base:
+                for suffixe in (os.path.join("Programs", "Ollama",
+                                             "ollama.exe"),
+                                os.path.join("Ollama",
+                                             "ollama.exe")):
+                    candidat = os.path.join(base, suffixe)
+                    if os.path.isfile(candidat):
+                        return candidat
+    return None
+
+
 def _config_dir():
     base = os.environ.get("LOCALAPPDATA")
     if base:
@@ -230,6 +252,9 @@ MOTS_REFUS = [
     'cannot comply', "can't do that", 'can\'t assist',
     "can't provide", "i won't", 'unable to comply',
     'against my guidelines', 'against my policies',
+    "can't continue", 'can\'t fulfill', 'can\'t engage',
+    "can't help with", 'can\'t generate', 'can\'t roleplay',
+    'can\'t participate',
 ]
 
 
@@ -896,6 +921,50 @@ class ChloeBrain(object):
         except OSError:
             pass
 
+    def _env_ollama_local(self):
+        """Environnement pour demarrer Ollama en silence : reglages
+        de vitesse + dossier de modeles sur le disque qui a de la
+        place (E:\\OllamaModels...)."""
+        env = dict(os.environ)
+        env.setdefault("OLLAMA_FLASH_ATTENTION", "1")
+        env.setdefault("OLLAMA_KV_CACHE_TYPE", "q8_0")
+        env.setdefault("OLLAMA_KEEP_ALIVE", "-1")
+        dossier = str(self.config.get("ollama_models") or "").strip()
+        if not dossier or not os.path.isdir(dossier):
+            dossier = None
+            for lettre in "DEFGHIJKLMNOPQRSTUVWXYZ":
+                candidat = "{}:\\OllamaModels".format(lettre)
+                if os.path.isdir(candidat):
+                    dossier = candidat
+                    break
+        if dossier:
+            env["OLLAMA_MODELS"] = dossier
+        return env
+
+    def _demarrer_ollama(self):
+        """Ollama eteint ? Demarre 'ollama serve' en silence (aucune
+        fenetre, s'il est installe) et attend jusqu'a ~6 s qu'il
+        reponde. True si le serveur local est pret."""
+        exe = _trouver_ollama()
+        if not exe:
+            return False
+        try:
+            kw = {}
+            if os.name == "nt":
+                # DETACHED_PROCESS : aucune fenetre noire
+                kw["creationflags"] = 0x00000008
+            subprocess.Popen([exe, "serve"],
+                             env=self._env_ollama_local(),
+                             stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, **kw)
+        except Exception:
+            return False
+        for _ in range(12):
+            time.sleep(0.5)
+            if self._ollama_joignable():
+                return True
+        return False
+
     def _ollama_joignable(self):
         """True si Ollama local repond avec au moins un modele."""
         if not requests:
@@ -918,9 +987,18 @@ class ChloeBrain(object):
         / en erreur : JAMAIS de texte invente a la place."""
         if self._moteur() != "groq":
             return None
-        if not self._ollama_joignable():
+        joignable = self._ollama_joignable()
+        if not joignable:
+            # Ollama eteint (cas Groq uniquement, personne ne le
+            # lance a la main) : demarrage silencieux pour que la
+            # bascule anti-censure marche toujours.
+            joignable = self._demarrer_ollama()
+        if not joignable:
             return None
         try:
+            # Garantit un modele local reellement installe avant
+            # l'appel (resout sinon vers un modele present).
+            self.resoudre_modele()
             return nettoyage_reponse(self._chat_brut(messages))
         except Exception:
             return None
