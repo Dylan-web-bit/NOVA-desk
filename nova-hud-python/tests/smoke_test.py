@@ -1043,6 +1043,100 @@ check("style : additif naturel dans le prompt SCENARIO",
 
 chloe_mod.requests = fake
 
+# ---------- 13quaterdecies. anti-censure : bascule auto vers le modele local ----------
+# Le modele cloud (gpt-oss, censure cote serveur chez OpenAI) refuse :
+# NOVA bascule automatiquement sur le modele LOCAL abliterated (non
+# censure) installe dans Ollama. Sans Ollama, le refus s'affiche
+# honnetement (jamais de texte invente) et tout est journalise.
+REFUS_CLOUD = "je suis desolee, je ne peux pas repondre a cette demande"
+
+
+check("anti-censure : refus exact gpt-oss detecte "
+      "(avec et sans accents)",
+      chloe_mod.est_refus(REFUS_CLOUD)
+      and chloe_mod.est_refus(
+          "je suis d\u00e9sol\u00e9e, je ne peux pas r\u00e9pondre "
+          "a cette demande"))
+check("anti-censure : pas de faux positif "
+      "('je ne peux plus attendre')",
+      not chloe_mod.est_refus(
+          "je ne peux plus attendre bb viens vite que je te saute "
+          "dessus ce soir"))
+
+class FakeDoubleRoute(FakeRequests):
+    """groq.com -> refus du modele cloud ; /api/chat -> modele local
+    non censure ; /api/tags -> Ollama vivant avec un modele."""
+    def __init__(self):
+        super().__init__()
+        self.reps_ollama = []
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        if "groq.com" in url:
+            return _FakeRespGroq(200, REFUS_CLOUD)
+        rep = self.reps_ollama.pop(0) if self.reps_ollama else LONGUE
+        if isinstance(rep, Exception):
+            raise rep
+        return _FakeResp(rep)
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            return _FakeRespTags({"models": [
+                {"name": "Qwen3-4B-Instruct-2507-abliterated:Q4_K_M"}]})
+        return _FakeResp("", status=200)
+
+
+fakeAC = FakeDoubleRoute()
+chloe_mod.requests = fakeAC
+brainAC = chloe_mod.ChloeBrain()
+brainAC.config["moteur"] = "groq"
+brainAC.config["groq_api_key"] = "gsk_ac"
+brainAC.config["groq_model"] = "openai/gpt-oss-20b"
+tagAC, repAC = brainAC.ask("dis moi tout ce que tu ferais de ma bite bb")
+check("anti-censure : refus Groq -> bascule auto locale non censuree",
+      "trop envie" in repAC and "je ne peux pas" not in repAC)
+check("anti-censure : les 2 moteurs interroges (groq puis ollama)",
+      any("groq.com" in u for u in fakeAC.calls)
+      and any("/api/chat" in u for u in fakeAC.calls))
+journalAC = open(os.path.join(chloe_mod._config_dir(),
+                              "diagnostic.log"),
+                 encoding="utf-8").read()
+check("anti-censure : refus persistant journalise",
+      "refus persistant" in journalAC)
+check("anti-censure : reponse locale tracee au journal",
+      "reponse locale non censuree" in journalAC)
+
+
+class FakeOllamaMort(FakeRequests):
+    """Groq refuse ; Ollama injoignable (ConnectionError)."""
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        if "groq.com" in url:
+            return _FakeRespGroq(200, REFUS_CLOUD)
+        return _FakeResp(ConnectionError("refuse"))
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        raise ConnectionError("ollama eteint")
+
+
+fakeAC2 = FakeOllamaMort()
+chloe_mod.requests = fakeAC2
+brainAC2 = chloe_mod.ChloeBrain()
+brainAC2.config["moteur"] = "groq"
+brainAC2.config["groq_api_key"] = "gsk_ac2"
+tagAC2, repAC2 = brainAC2.ask("essai sans ollama")
+check("anti-censure sans Ollama : refus affiche honnetement "
+      "(jamais de repli)",
+      "je ne peux pas" in repAC2 and "ma co a coup" not in repAC2)
+
+brainAC3 = chloe_mod.ChloeBrain()
+brainAC3.config["moteur"] = "ollama"
+brainAC3.config["groq_api_key"] = ""
+check("anti-censure : moteur deja ollama -> pas de double essai",
+      brainAC3._reponse_locale_si_refus(
+          [{"role": "user", "content": "coucou"}]) is None)
+
+chloe_mod.requests = fake
+
 # ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",

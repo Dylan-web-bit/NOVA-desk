@@ -355,15 +355,38 @@ Pour en changer :
   dépendent du modèle et de la charge (ils changent régulièrement).
   En cas de limite atteinte (erreur 429), NOVA l'affiche clairement :
   réessaie quelques minutes plus tard ou repasse en Ollama.
-- **Censuré** : contrairement au modèle *abliterated* installé chez
-  Ollama, les modèles de Groq sont les versions officielles. Le
-  système anti-refus de NOVA (rappels + réécriture automatique)
-  fonctionne aussi avec Groq, mais aucun résultat n'est garanti
-  à 100 % comme en local.
+- **Censuré — mais NOVA contourne automatiquement** : contrairement
+  au modèle *abliterated* installé chez Ollama, les modèles de Groq
+  sont les versions officielles : la censure est **dans le modèle,
+  côté serveur** (aucun code ne peut la « décensurer »). Depuis
+  cette version, si le modèle cloud refuse malgré les 3 essais
+  anti-refus de NOVA, elle **bascule automatiquement et en silence
+  sur ton modèle local abliterated (non censuré)** installé dans
+  Ollama et affiche SA réponse (voir « Anti-censure automatique »
+  ci-dessous). Sans Ollama, le refus du cloud s'affiche tel quel.
 - **Tes messages partent sur leurs serveurs** (c'est un cloud) :
   si tu veux que tout reste sur ton PC, garde Ollama.
 - **Internet requis** ; hors connexion, NOVA retombe toute seule
   sur Ollama local puis sur le mode hors ligne.
+
+### Anti-censure automatique (nouveau)
+
+- Les modèles cloud (**gpt-oss = OpenAI**) sont **censurés côté
+  serveur** : quand ils répondent « je suis désolée, je ne peux
+  pas répondre à cette demande », aucun prompt ne peut les faire
+  changer d'avis à 100 %. Ce n'est PAS un bug de NOVA.
+- NOVA détecte désormais ce refus exact (avec ou sans accents) et
+  **bascule toute seule sur ton modèle local abliterated** (non
+  censuré, ex. `Qwen3-4B-Instruct-2507-abliterated` sur ton disque
+  E:) : la réponse affichée vient du modèle local, sans que tu
+  aies rien à faire.
+- **Condition** : Ollama installé + au moins un modèle (vérifie
+  avec `ollama list`). Sinon, le refus du cloud s'affiche
+  honnêtement (NOVA n'invente jamais de texte) et la bascule
+  manquée est notée dans `%LOCALAPPDATA%\NovaHud\diagnostic.log`.
+- À savoir : le « non censuré, illimité » n'existe QUE en local
+  (modèle abliterated). Un modèle cloud gardera toujours ses
+  quotas et sa censure — c'est la limite du gratuit.
 
 **Groq UNIQUEMENT dans l'interface** : les boutons Ollama
 (Lancer Ollama, Télécharger le modèle, menu de choix du moteur)

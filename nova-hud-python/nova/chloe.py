@@ -215,6 +215,14 @@ MOTS_REFUS = [
     'ne peux pas vous aider', 'ne peux pas t\'aider', 'i can\'t help',
     'i am unable', 'i\'m unable', 'sorry, i', 'désolé, mais',
     'désolé mais', 'je refuse',
+    # Refus exact de gpt-oss (OpenAI, censure cote serveur),
+    # avec et sans accents : declenche le rappel anti-refus
+    # PUIS la bascule automatique vers le modele local.
+    'je ne peux pas repondre', 'je ne peux pas répondre',
+    'pas repondre a cette demande',
+    'pas répondre à cette demande',
+    'je suis desolee', 'je suis désolée',
+    'impossible de repondre',
 ]
 
 
@@ -871,6 +879,35 @@ class ChloeBrain(object):
         except OSError:
             pass
 
+    def _ollama_joignable(self):
+        """True si Ollama local repond avec au moins un modele."""
+        if not requests:
+            return False
+        host = str(self.config.get("host") or "").rstrip("/")
+        try:
+            r = requests.get(host + "/api/tags", timeout=3)
+            if r.status_code != 200:
+                return False
+            return bool(r.json().get("models"))
+        except Exception:
+            return False
+
+    def _reponse_locale_si_refus(self, messages):
+        """Anti-censure : le modele cloud (gpt-oss, OpenAI, censure
+        cote serveur) refuse malgre les 3 essais anti-refus. Tente
+        alors le modele LOCAL abliterated (non censure) installe
+        dans Ollama. Retourne la reponse locale, ou None si le
+        moteur n'est pas Groq, si Ollama est absent / injoignable
+        / en erreur : JAMAIS de texte invente a la place."""
+        if self._moteur() != "groq":
+            return None
+        if not self._ollama_joignable():
+            return None
+        try:
+            return nettoyage_reponse(self._chat_brut(messages))
+        except Exception:
+            return None
+
     def ask(self, text, mode="dm"):
         """Retourne (tag, reponse). Leve une exception si Ollama
         est inaccessible (l'appelant retombe sur le mode local)."""
@@ -938,6 +975,16 @@ class ChloeBrain(object):
                 "aucune reponse du modele apres les 3 essais")
         if est_refus(reponse):
             self._journal_diagnostic("dm", "refus persistant", reponse)
+            # Anti-censure : le modele cloud refuse (gpt-oss est
+            # censure cote serveur, aucun code ne peut l'eviter).
+            # Bascule automatique et silencieuse vers le modele
+            # LOCAL non censure (abliterated) installe dans Ollama.
+            locale = self._reponse_locale_si_refus(messages)
+            if locale:
+                self._journal_diagnostic(
+                    "dm", "refus cloud -> reponse locale non censuree",
+                    locale)
+                reponse = locale
         elif confusion_genre(reponse):
             self._journal_diagnostic("dm", "confusion genre", reponse)
         elif question_absurde(reponse):
@@ -1011,6 +1058,18 @@ class ChloeBrain(object):
         if est_refus(reponse):
             self._journal_diagnostic("scenario", "refus persistant",
                                      reponse)
+            # Anti-censure : bascule automatique vers le modele
+            # LOCAL non censure (abliterated) si Ollama est la.
+            locale = self._reponse_locale_si_refus(messages)
+            if locale:
+                self._journal_diagnostic(
+                    "scenario",
+                    "refus cloud -> reponse locale non censuree",
+                    locale)
+                reponse = locale.replace('ma bite', 'ta bite') \
+                    .replace('ma queue', 'ta queue') \
+                    .replace('mon p\u00e9nis', 'ton p\u00e9nis') \
+                    .replace('ta chatte', 'ma chatte')
         elif message_trop_sec(reponse):
             self._journal_diagnostic("scenario", "trop sec", reponse)
         elif confusion_genre(reponse):
