@@ -81,7 +81,19 @@ PREFIXES_DM = ("$", "+", "=", "&", "!")
 # sur Ollama local.
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
-GROQ_MODELE_DEFAUT = "llama-3.3-70b-versatile"
+# Modeles preferes Groq, dans l'ordre (le premier vivant
+# gagne). llama-3.2-1b-preview est le choix demande (le plus
+# rapide) ; Groq l'a retire le 14/04/2025 -> si le serveur
+# repond 400/404, NOVA bascule TOUTE SEULE sur le suivant et
+# sauvegarde le choix dans chloe.json (un seul essai rate,
+# jamais recommence).
+GROQ_MODELES_PREFERES = [
+    "llama-3.2-1b-preview",
+    "llama-3.1-8b-instant",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+]
+GROQ_MODELE_DEFAUT = GROQ_MODELES_PREFERES[0]
 
 # Emojis autorises (point 10 des personas, commun Chloé/Penny).
 # Tout autre emoji (👍, ❤, 😮‍💨...) est retire des reponses.
@@ -407,9 +419,9 @@ class ChloeBrain(object):
         self.config = self._charger(_config_path(),
                                     {"host": "http://127.0.0.1:11434",
                                      "model": "", "actif": True,
-                                     "moteur": "ollama",
+                                     "moteur": "",
                                      "groq_api_key": "",
-                                     "groq_model": GROQ_MODELE_DEFAUT})
+                                     "groq_model": ""})
         self.personas = self._charger(_personas_path(), {})
         self.history = {"dm": [], "scenario": []}
         self._charger_historique()
@@ -425,9 +437,13 @@ class ChloeBrain(object):
 
     # ------------- moteur (Ollama local / Groq cloud) ----------
     def _moteur_config(self):
-        """Moteur choisi dans chloe.json ('moteur': groq/ollama)."""
-        return ("groq" if str(self.config.get("moteur") or "")
-                .strip().lower() == "groq" else "ollama")
+        """Moteur choisi dans chloe.json ('moteur': groq/ollama).
+        Aucun choix ecrit : Groq des qu'une cle API existe
+        (fonctionne SANS Ollama installe), sinon Ollama local."""
+        m = str(self.config.get("moteur") or "").strip().lower()
+        if m in ("groq", "ollama"):
+            return m
+        return "groq" if self._groq_cle() else "ollama"
 
     def _groq_cle(self):
         """Cle API Groq collee dans l'Etagere ('' si absente)."""
@@ -692,37 +708,54 @@ class ChloeBrain(object):
 
     # ---------------- Groq (cloud gratuit) ----------------
     def _chat_groq(self, messages):
-        """Appel Groq avec messages d'erreur clairs en francais."""
-        try:
-            return self._chat_groq_brut(messages)
-        except requests.HTTPError as e:
-            statut = getattr(getattr(e, "response", None),
-                             "status_code", None)
-            if statut == 401:
+        """Appel Groq avec bascule automatique sur le modele
+        preferentiel suivant quand Groq refuse celui configure
+        (modeles retires par Groq, ex. llama-3.2-1b-preview)."""
+        essais = 0
+        deja = []
+        while True:
+            try:
+                return self._chat_groq_brut(messages)
+            except requests.HTTPError as e:
+                statut = getattr(getattr(e, "response", None),
+                                 "status_code", None)
+                if statut == 401:
+                    raise RuntimeError(
+                        "Groq : cle API refusee (401) - recolle ta "
+                        "cle gratuite de console.groq.com/keys dans "
+                        "l'Etagere")
+                if statut == 429:
+                    raise RuntimeError(
+                        "Groq : limite gratuite atteinte (429), "
+                        "reessaie dans quelques minutes ou repasse "
+                        "en Ollama local dans l'Etagere")
+                if statut in (400, 404) \
+                        and essais < len(GROQ_MODELES_PREFERES):
+                    actuel = (str(self.config.get("groq_model")
+                                  or "").strip()
+                              or GROQ_MODELE_DEFAUT)
+                    deja.append(actuel.lower())
+                    suivant = ""
+                    for m in GROQ_MODELES_PREFERES:
+                        if m.lower() not in deja:
+                            suivant = m
+                            break
+                    if suivant:
+                        # Modele retire/inconnu : le suivant de la
+                        # liste, sauvegarde (plus jamais re-essayé).
+                        self.config["groq_model"] = suivant
+                        self._sauver_config()
+                        essais += 1
+                        continue
                 raise RuntimeError(
-                    "Groq : cle API refusee (401) - recolle ta cle "
-                    "gratuite de console.groq.com/keys dans "
-                    "l'Etagere")
-            if statut == 429:
-                raise RuntimeError(
-                    "Groq : limite gratuite atteinte (429), "
-                    "reessaie dans quelques minutes ou repasse "
-                    "en Ollama local dans l'Etagere")
-            if statut in (400, 404):
-                model = (str(self.config.get("groq_model") or "")
-                         .strip())
-                if model and model != GROQ_MODELE_DEFAUT:
-                    # Modele groq inconnu/retire : retour au
-                    # modele par defaut + un seul essai de plus.
-                    self.config["groq_model"] = GROQ_MODELE_DEFAUT
-                    self._sauver_config()
-                    return self._chat_groq_brut(messages)
-                raise RuntimeError(
-                    "Groq : modele '{}' refuse ({}) - redemarre "
-                    "NOVA, le modele par defaut sera utilise"
-                    .format(model or GROQ_MODELE_DEFAUT, statut))
-            raise RuntimeError(
-                "Groq a refuse la demande ({})".format(statut))
+                    "Groq : modele '{}' refuse ({}) - mets "
+                    "'groq_model' sur un modele actuel de "
+                    "console.groq.com/docs/models".format(
+                        str(self.config.get("groq_model") or "")
+                        .strip() or GROQ_MODELE_DEFAUT, statut))
+            except ValueError:
+                # Reponse vide : un seul deuxieme essai.
+                return self._chat_groq_brut(messages)
 
     def _chat_groq_brut(self, messages):
         cle = self._groq_cle()

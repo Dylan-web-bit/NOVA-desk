@@ -884,6 +884,40 @@ except Exception:
 
 chloe_mod.requests = fake
 
+# detection automatique du moteur (sans cle -> ollama)
+brainGD = chloe_mod.ChloeBrain()
+brainGD.config.pop("moteur", None)
+brainGD.config["groq_api_key"] = ""
+check("moteur auto : sans cle -> ollama",
+      brainGD._moteur_config() == "ollama")
+
+brainGA = chloe_mod.ChloeBrain()
+brainGA.config["moteur"] = ""
+brainGA.config["groq_api_key"] = "gsk_auto"
+check("moteur auto : cle sans choix ecrit -> groq",
+      brainGA._moteur() == "groq")
+
+# chaine de bascule : modeles retires par Groq -> suivant auto
+fakeGC = FakeGroq()
+fakeGC.statuts = [404, 404, 200]
+chloe_mod.requests = fakeGC
+brainGC = chloe_mod.ChloeBrain()
+brainGC.config["moteur"] = "groq"
+brainGC.config["groq_api_key"] = "gsk_c"
+brainGC.config["groq_model"] = ""
+tag, rep = brainGC.ask("chaine")
+check("groq : modele retire -> bascule auto vers le suivant",
+      "trop envie" in rep
+      and brainGC.config["groq_model"]
+      == chloe_mod.GROQ_MODELES_PREFERES[2])
+check("groq : le modele suivant est bien utilise",
+      fakeGC.payloads[-1].get("model")
+      == chloe_mod.GROQ_MODELES_PREFERES[2])
+check("groq : jamais deux fois le meme modele rate",
+      len(set(p.get("model") for p in fakeGC.payloads)) == 3)
+
+chloe_mod.requests = fake
+
 # ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",

@@ -333,9 +333,18 @@ tourner chez toi).
    (gratuit, rapide)** dans le menu. C'est tout — le statut
    passe au vert quand Groq accepte la clé.
 
-Le modèle utilisé par défaut est `llama-3.3-70b-versatile` (bien plus
-intelligent que le 3B local). Pour en changer :
-`%LOCALAPPDATA%\NovaHud\chloe.json` → `"groq_model": "llama-3.1-8b-instant"`.
+NOVA essaie les modèles dans cet ordre et garde automatiquement
+le premier qui marche (sauvegardé dans chloe.json) :
+
+1. `llama-3.2-1b-preview` — le plus rapide (demande initiale).
+   **Attention : Groq l'a retiré le 14/04/2025**, la 1ʳᵉ demande
+   bascule donc toute seule sur le suivant.
+2. `llama-3.1-8b-instant` — le remplacement officiel du 1B.
+3. `openai/gpt-oss-20b` — production, gratuit, très rapide.
+4. `openai/gpt-oss-120b` — production, gratuit, le plus intelligent.
+
+Pour en changer :
+`%LOCALAPPDATA%\NovaHud\chloe.json` → `"groq_model": "<id-du-modele>"`.
 
 ### Limites honnêtes de Groq (lis avant de choisir)
 
@@ -352,6 +361,23 @@ intelligent que le 3B local). Pour en changer :
   si tu veux que tout reste sur ton PC, garde Ollama.
 - **Internet requis** ; hors connexion, NOVA retombe toute seule
   sur Ollama local puis sur le mode hors ligne.
+
+**Marche SANS Ollama** : dès qu'une clé est enregistrée, NOVA
+utilise Groq toute seule — Ollama n'a même pas besoin d'être
+installé. Les boutons Lancer Ollama / Télécharger le modèle sont
+masqués tant que Groq est actif. Si Groq retire un modèle (comme
+le 1B), NOVA bascule automatiquement sur le suivant et le
+mémorise. Pour revenir à 100 % local : choix **Ollama local**
+dans le même menu.
+
+Sur la censure : les modèles Groq sont les versions officielles
+(de Meta / OpenAI). Tout le système anti-refus de NOVA (détection,
+rappels, réécriture automatique) s'applique aussi à Groq, mais
+aucun moteur cloud n'est garanti sans aucun refus — seul le
+modèle *abliterated* local l'est. Quant aux quotas gratuits de
+Groq, ils sont fixés par Groq : aucun logiciel ne peut les
+supprimer ; NOVA les affiche clairement (429) et retombe sur
+Ollama si besoin.
 
 Bon à savoir : la clé est stockée uniquement dans
 `%LOCALAPPDATA%\NovaHud\chloe.json` sur TON PC. Le réglage

@@ -1479,17 +1479,28 @@ class ShelfTab(QWidget):
     def _moteur_charger(self):
         moteur = (str(self._brain.config.get("moteur") or "")
                   .strip().lower())
+        if moteur not in ("groq", "ollama"):
+            moteur = self._brain._moteur_config()
         self.moteur_combo.blockSignals(True)
         self.moteur_combo.setCurrentIndex(
             1 if moteur == "groq" else 0)
         self.moteur_combo.blockSignals(False)
         self.groq_key_edit.setText(
             str(self._brain.config.get("groq_api_key") or ""))
+        self._moteur_ui()
+
+    def _moteur_ui(self):
+        """En mode Groq : rien a installer ni lancer localement,
+        les boutons Ollama sont masques."""
+        groq = self._brain._moteur_config() == "groq"
+        self.ollama_btn.setVisible(not groq)
+        self.btn_pull.setVisible(not groq)
 
     def _moteur_change(self, idx):
         self._brain.config["moteur"] = (
             "groq" if self.moteur_combo.itemData(idx) == "groq"
             else "ollama")
+        self._moteur_ui()
         self._moteur_sauver()
 
     def _moteur_sauver(self):
@@ -1510,6 +1521,13 @@ class ShelfTab(QWidget):
                     "Chlo\u00e9 : pr\u00eate")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#38E8B0; font-size:10px;")
+        elif (self._brain._moteur_config() == "groq"
+              and self._brain.personas.get("dm_prompt")):
+            self.chloe_state_lbl.setText(
+                "Chlo\u00e9 : colle ta cl\u00e9 API Groq gratuite "
+                "(console.groq.com/keys)")
+            self.chloe_state_lbl.setStyleSheet(
+                "color:#FF6B2B; font-size:10px;")
         elif not (self._brain.personas.get("dm_prompt")):
             self.chloe_state_lbl.setText(
                 "Chlo\u00e9 : personas non import\u00e9es \u2014 clique "
