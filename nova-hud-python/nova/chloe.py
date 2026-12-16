@@ -83,15 +83,18 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
 # Modeles preferes Groq, dans l'ordre (le premier vivant
 # gagne). llama-3.2-1b-preview est le choix demande (le plus
-# rapide) ; Groq l'a retire le 14/04/2025 -> si le serveur
-# repond 400/404, NOVA bascule TOUTE SEULE sur le suivant et
-# sauvegarde le choix dans chloe.json (un seul essai rate,
-# jamais recommence).
+# Depuis le 16/08/2026, Groq a retire llama-3.1-8b-instant et
+# llama-3.3-70b-versatile des comptes gratuits/developer : les
+# seuls modeles de texte restants sont les openai/gpt-oss (d'ou
+# leur place en tete). Les llama sont gardes en fin de chaine
+# (comptes entreprise uniquement). Si le serveur repond 400/404,
+# NOVA bascule TOUTE SEULE sur le suivant et sauvegarde le choix
+# dans chloe.json (un seul essai rate, jamais recommence).
 GROQ_MODELES_PREFERES = [
-    "llama-3.2-1b-preview",
-    "llama-3.1-8b-instant",
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant",
+    "llama-3.2-1b-preview",
 ]
 GROQ_MODELE_DEFAUT = GROQ_MODELES_PREFERES[0]
 
@@ -800,17 +803,24 @@ class ChloeBrain(object):
         tp = self.config.get("temperature")
         if isinstance(tp, (int, float)) and 0.1 <= tp <= 1.5:
             options["temperature"] = tp
+        nb_tokens = options["num_predict"]
+        est_gptoss = model.lower().startswith("openai/gpt-oss")
+        if est_gptoss:
+            # Modeles raisonneurs : leur reflexion consomme des
+            # tokens de reponse -> longueur generee d'office.
+            nb_tokens = max(nb_tokens, 1024)
         payload = {
             "model": model,
             "messages": messages,
             "stream": False,
             "temperature": options["temperature"],
-            "max_tokens": max_tokens or options["num_predict"],
+            "max_tokens": max_tokens or nb_tokens,
         }
-        if model.lower().startswith("openai/gpt-oss"):
-            # Modeles raisonneurs : sans ça, la reflexion consomme
-            # tous les tokens et la reponse arrive vide.
-            payload["reasoning_effort"] = "none"
+        if est_gptoss:
+            # Groq n'accepte QUE low/medium/high sur ces modeles
+            # (400 sinon, verifie le 19/11/2026) : "low" = reflexion
+            # minimale, presque tous les tokens vont a la reponse.
+            payload["reasoning_effort"] = "low"
         r = requests.post(GROQ_URL, json=payload, timeout=180,
                           headers={"Authorization": "Bearer " + cle})
         r.raise_for_status()
@@ -824,7 +834,8 @@ class ChloeBrain(object):
         if not contenu and fin == "length" and max_tokens is None:
             # Le modele a tout depense avant d'ecrire (reflexion)
             # : on relance UNE fois avec une longueur doublee.
-            return self._chat_groq_brut(messages, max_tokens=1024)
+            return self._chat_groq_brut(messages,
+                                        max_tokens=nb_tokens * 2)
         if not contenu:
             raise ValueError("Réponse Groq vide")
         return contenu

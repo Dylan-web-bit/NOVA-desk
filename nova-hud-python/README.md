@@ -335,12 +335,16 @@ tourner chez toi).
 NOVA essaie les modèles dans cet ordre et garde automatiquement
 le premier qui marche (sauvegardé dans chloe.json) :
 
-1. `llama-3.2-1b-preview` — le plus rapide (demande initiale).
-   **Attention : Groq l'a retiré le 14/04/2025**, la 1ʳᵉ demande
-   bascule donc toute seule sur le suivant.
-2. `llama-3.1-8b-instant` — le remplacement officiel du 1B.
-3. `openai/gpt-oss-20b` — production, gratuit, très rapide.
-4. `openai/gpt-oss-120b` — production, gratuit, le plus intelligent.
+1. `openai/gpt-oss-20b` — le choix par défaut (production, très
+   rapide). C'est un modèle qui « raisonne » : NOVA envoie
+   automatiquement `reasoning_effort: "low"` (la seule façon
+   acceptée par Groq de réduire la réflexion) et une longueur de
+   réponse généreuse, puis relance avec le double si la réponse
+   arrive tronquée — tout ça toute seule.
+2. `openai/gpt-oss-120b` — le plus intelligent (production).
+3. `llama-3.1-8b-instant` — **retiré des comptes gratuits par Groq
+   le 16/08/2026** (comptes entreprise seulement).
+4. `llama-3.2-1b-preview` — **retiré par Groq le 14/04/2025**.
 
 Pour en changer :
 `%LOCALAPPDATA%\NovaHud\chloe.json` → `"groq_model": "<id-du-modele>"`.

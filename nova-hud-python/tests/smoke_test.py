@@ -830,7 +830,8 @@ check("groq : URL cloud utilisee",
 p = fakeG.payloads[0] if fakeG.payloads else {}
 check("groq : modele par defaut",
       p.get("model") == chloe_mod.GROQ_MODELE_DEFAUT)
-check("groq : max_tokens = num_predict", p.get("max_tokens") == 280)
+check("groq defaut gpt-oss : max_tokens genere (1024)",
+      p.get("max_tokens") == 1024)
 check("groq : temperature transmise", p.get("temperature") == 0.75)
 check("groq : pas de keep_alive / options / think",
       "keep_alive" not in p and "options" not in p
@@ -936,8 +937,8 @@ brainGR.config["moteur"] = "groq"
 brainGR.config["groq_api_key"] = "gsk_r"
 brainGR.config["groq_model"] = "openai/gpt-oss-20b"
 tagR, repR = brainGR.ask("test raisonneur")
-check("groq gpt-oss : reasoning_effort none envoye",
-      fakeGR.payloads[0].get("reasoning_effort") == "none")
+check("groq gpt-oss : reasoning_effort low envoye",
+      fakeGR.payloads[0].get("reasoning_effort") == "low")
 fakeRL = FakeGroq()
 chloe_mod.requests = fakeRL
 brainRL = chloe_mod.ChloeBrain()
@@ -947,6 +948,8 @@ brainRL.config["groq_model"] = "llama-3.1-8b-instant"
 brainRL.ask("test llama")
 check("groq llama : pas de reasoning_effort",
       "reasoning_effort" not in fakeRL.payloads[0])
+check("groq llama : max_tokens = num_predict",
+      fakeRL.payloads[0].get("max_tokens") == 280)
 
 # (b) reponse vide + finish_reason "length" -> relance avec
 # max_tokens double (1024).
@@ -957,10 +960,11 @@ chloe_mod.requests = fakeGL
 brainGL = chloe_mod.ChloeBrain()
 brainGL.config["moteur"] = "groq"
 brainGL.config["groq_api_key"] = "gsk_l"
+brainGL.config["groq_model"] = "openai/gpt-oss-20b"
 tagL, repL = brainGL.ask("longueur")
-check("groq length : 2 appels (relance max_tokens 1024)",
+check("groq length : 2 appels (relance longueur doublee 2048)",
       len(fakeGL.payloads) == 2
-      and fakeGL.payloads[1].get("max_tokens") == 1024
+      and fakeGL.payloads[1].get("max_tokens") == 2048
       and "trop envie" in repL)
 
 # (c) vides persistants : 2e essai puis bascule auto vers le
@@ -976,7 +980,7 @@ tagV, repV = brainGV2.ask("vides")
 check("groq vides : bascule auto vers le modele suivant",
       "trop envie" in repV
       and brainGV2.config["groq_model"]
-      == chloe_mod.GROQ_MODELES_PREFERES[2])
+      == chloe_mod.GROQ_MODELES_PREFERES[1])
 check("groq vides : modele rate jamais utilise 3 fois",
       len(fakeGV2.payloads) == 5
       and len(set(p.get("model") for p in fakeGV2.payloads)) == 3)
