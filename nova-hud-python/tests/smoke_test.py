@@ -61,6 +61,9 @@ for attr in ("home_tab", "perf_tab", "budget_tab", "shelf_tab", "voice_tab"):
     check("onglet {}".format(attr), hasattr(d, attr))
 check("dock 5 boutons", len(d.dock_buttons) == 5)
 check("villes meteo presentes", len(CITY_BUTTONS) >= 2)
+check("croix : signal quit_demande (ferme NOVA en entier)",
+      hasattr(d, "quit_demande")
+      and hasattr(win, "_shutdown_quit"))
 
 # ---------- 3. budget ----------
 bm = win.budget

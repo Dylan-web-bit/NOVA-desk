@@ -39,7 +39,9 @@ Si PowerShell bloque l'activation du venv :
 - **Souris qui sort** du tiroir : repli automatique après **0,1 s**
   (sauf si épinglé).
 - **📌 Épingler** (header) : garde le tiroir ouvert.
-- **✕ Fermer** (header) : réduit en point noir.
+- **✕ Fermer** (header) : **ferme NOVA entièrement** (quitte
+  l’application proprement). Pour juste replier en point noir,
+  utilise **Ctrl+Espace** ou sors la souris.
 - **Clic droit sur l'encoche** : menu (Ouvrir, Paramètres ville/devise, Quitter).
 - Quand l'encoche est réduite, **tout est en pause** (stats, micro,
   animations) → 0 % de CPU en jeu.

@@ -161,6 +161,10 @@ class HudWindow(QWidget):
         self.drawer.pin_changed.connect(self._set_pin)
         self.drawer.city_requested.connect(self._on_city_requested)
         self.drawer.closed.connect(self.collapse)
+        # La croix du tiroir = fermer NOVA totalement (meme chemin
+        # que "Quitter" du menu de la pilule : arret propre des
+        # workers, du media, puis quit).
+        self.drawer.quit_demande.connect(self._shutdown_quit)
 
         # ---------- animation ----------
         self._anim = QPropertyAnimation(self, b"geometry")

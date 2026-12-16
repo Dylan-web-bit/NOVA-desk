@@ -1926,6 +1926,9 @@ class Drawer(QWidget):
     pin_changed = Signal(bool)
     city_requested = Signal(str)
     closed = Signal()
+    # La croix en haut a droite ferme NOVA entierement (quitte
+    # l'application), contrairement a Ctrl+Espace qui replie en pilule.
+    quit_demande = Signal()
 
     def __init__(self, budget, media, parent=None):
         super().__init__(parent)
@@ -1963,8 +1966,8 @@ class Drawer(QWidget):
         self.pin_btn.toggled.connect(self.pin_changed)
         header.addWidget(self.pin_btn)
         close_btn = HeaderBtn("close")
-        close_btn.setToolTip("R\u00e9duire en point noir (Ctrl+Espace)")
-        close_btn.clicked.connect(self.closed)
+        close_btn.setToolTip("Fermer NOVA")
+        close_btn.clicked.connect(self.quit_demande)
         header.addWidget(close_btn)
         root.addLayout(header)
         root.addWidget(_hsep())
