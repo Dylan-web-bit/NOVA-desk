@@ -17,9 +17,10 @@
 # - Etagere : grille 3 colonnes, drag & drop, Vider,
 #   + moteur IA Groq (cle API, statut en direct)
 # - NOVA : interface epuree (boutons DM / Scénario, bulles,
-#   saisie) ; reponse ecrite + voix TTS (pyttsx3) en meme
-#   temps, commandes PC locales (budget, media, systeme,
-#   meteo) routees avant Chloé, repli hors ligne
+#   saisie) ; reponse ecrite uniquement (la voix TTS a ete
+#   retiree a la demande de l'utilisateur), commandes PC
+#   locales (budget, media, systeme, meteo) routees avant
+#   Chloé, repli hors ligne
 # - Dock : pilule #121216, boutons ronds 30px, active blanc
 # ============================================================
 import os
@@ -36,7 +37,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
                                QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from nova.chloe import (ChloeBrain, ChloeWorker, TtsWorker, WarmupWorker,
+from nova.chloe import (ChloeBrain, ChloeWorker, WarmupWorker,
                         importer_depuis_bot)
 from nova.eyes_widget import NovaLogo
 from nova.win_tools import boost_ram
@@ -1617,9 +1618,9 @@ class ShelfTab(QWidget):
 
 
 # ============================================================
-# ONGLET 5 : NOVA - CHAT AVEC CHLOE / PENNY (ecrit + voix)
+# ONGLET 5 : NOVA - CHAT AVEC CHLOE / PENNY (ecrit uniquement)
 # Interface epuree : boutons DM / SCENARIO en haut, bulles sur
-# tout l'espace, saisie en bas. La voix (TTS) est automatique.
+# tout l'espace, saisie en bas. Pas de voix (TTS retire).
 # ============================================================
 class VoiceTab(QWidget):
     CHAT_MAX = 40
@@ -1636,7 +1637,6 @@ class VoiceTab(QWidget):
             if self.chloe.config.get("mode") in ("dm", "scenario") \
             else "dm"
         self._chloe_worker = None
-        self._tts_worker = None
         self._warm_worker = None
         self._thinking = None
         self._bubbles = []
@@ -1774,33 +1774,6 @@ class VoiceTab(QWidget):
         self._media_title = str(data.get("title") or "")
         self._media_playing = data.get("playing")
 
-    # ---------------- voix (TTS, automatique) ----------------
-    def _parler(self, texte):
-        if self._tts_worker is not None:
-            return
-        if not TtsWorker.disponible():
-            return
-        self._tts_worker = TtsWorker(texte, self)
-        self._tts_worker.done.connect(self._on_tts_done)
-        self._tts_worker.failed.connect(self._on_tts_failed)
-        self._tts_worker.finished.connect(self._on_tts_finished)
-        self._tts_worker.start()
-
-    def _on_tts_done(self):
-        if self._tts_worker is not None:
-            self._tts_worker.deleteLater()
-            self._tts_worker = None
-
-    def _on_tts_failed(self, _message):
-        self._on_tts_done()
-
-    def _on_tts_finished(self):
-        """Securite : le thread de voix est toujours detruit APRES
-        sa fin reelle (jamais pendant), sinon Qt ferme l'app."""
-        if self._tts_worker is not None:
-            self._tts_worker.deleteLater()
-            self._tts_worker = None
-
     # ---------------- Chlo\u00e9 ----------------
     def _set_mode(self, mode):
         self._chloe_mode = mode
@@ -1843,7 +1816,6 @@ class VoiceTab(QWidget):
             self._thinking = None
         self._chat_add(tag, texte,
                        "penny" if tag == "PENNY" else "chloe")
-        self._parler(texte)
 
     def _on_chloe_fail(self, message):
         if self._thinking is not None:

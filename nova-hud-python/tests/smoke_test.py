@@ -101,8 +101,9 @@ n0 = len(vt._bubbles)
 vt._process("pause la musique")
 check("routeur local : bulle ajoutee", len(vt._bubbles) >= n0 + 1)
 check("reload_chloe existe", callable(getattr(vt, "reload_chloe", None)))
-check("securite TTS : _on_tts_finished existe",
-      callable(getattr(vt, "_on_tts_finished", None)))
+check("voix retiree : plus aucun TTS dans le chat",
+      not hasattr(vt, "_parler") and not hasattr(vt, "_on_tts_done")
+      and not hasattr(vt, "_tts_worker"))
 
 # ---------- 6. import des personas depuis BOT.py ----------
 import nova.chloe as chloe_mod
@@ -1003,6 +1004,32 @@ except Exception as e:
     verD = "vide" in str(e) and len(fakeGD.payloads) == 8
 check("groq vide definitif : RuntimeError clair apres la chaine",
       verD)
+
+chloe_mod.requests = fake
+
+# ---------- 13decies-ter. style naturel (francais correct, pas robotique)
+fakeGST = FakeGroq()
+chloe_mod.requests = fakeGST
+brainGST = chloe_mod.ChloeBrain()
+brainGST.config["moteur"] = "groq"
+brainGST.config["groq_api_key"] = "gsk_st"
+brainGST.config["groq_model"] = "openai/gpt-oss-20b"
+brainGST.ask("coucou style")
+sysmsg = fakeGST.payloads[0]["messages"][0]["content"]
+check("style : additif naturel dans le prompt DM",
+      "vraie fille qui testoie" in sysmsg
+      and "robot" in sysmsg
+      and "dm_prompt" in brainGST.personas)
+fakeGSS = FakeGroq()
+chloe_mod.requests = fakeGSS
+brainGSS = chloe_mod.ChloeBrain()
+brainGSS.config["moteur"] = "groq"
+brainGSS.config["groq_api_key"] = "gsk_ss"
+brainGSS.config["groq_model"] = "openai/gpt-oss-20b"
+brainGSS.ask("on se cache dans le hangar", mode="scenario")
+sysscen = fakeGSS.payloads[0]["messages"][0]["content"]
+check("style : additif naturel dans le prompt SCENARIO",
+      "vraie fille qui testoie" in sysscen)
 
 chloe_mod.requests = fake
 

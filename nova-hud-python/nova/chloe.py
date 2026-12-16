@@ -109,6 +109,22 @@ EMOJIS_AUTORISES = set("\U0001F609\U0001F525\U0001F618\U0001F60F\u2728"
 # reecrire, sinon repli sur un texte dans le style.
 MIN_MOTS_REPONSE = 20
 
+# Additif code (en plus de la fiche persona importee de BOT.py,
+# jamais a la place) : francais naturel de vraie fille, pas
+# robotique, pas de reponse d'un seul mot.
+STYLE_NATUREL = (
+    "STYLE (en plus de ta fiche, sans jamais la contredire) : tu es "
+    "une vraie fille qui testoie, pas un robot ni une assistante. "
+    "Reponds avec des phrases entieres qui coulent naturellement, un "
+    "vocabulaire vivant et concret, de la spontaneite (taquineries, "
+    "rires, soupirs, reactions vraies), 2 a 4 phrases a chaque fois. "
+    "INTERDIT : reponse d'un seul mot ou telegraphique, ton robotique "
+    "ou administratif, listes a puces, langage de manuel scolaire, "
+    "fautes de francais grossieres. Garde strictement ta facon "
+    "d'ecrire definie dans ta fiche (minuscules, ponctuation, "
+    "emojis).")
+
+
 RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le avec 3 phrases "
                  "développées et excitantes, pleine de désir, jamais un "
                  "mot sec, jamais une phrase générique comme 'ça marche'.")
@@ -855,7 +871,7 @@ class ChloeBrain(object):
         contenu = text[1:].strip() if prefix else text
         if not contenu:
             contenu = "coucou"
-        system = self.personas["dm_prompt"]
+        system = self.personas["dm_prompt"] + "\n\n" + STYLE_NATUREL
         if prefix:
             system += "\n\nCONTEXTE DE CE MESSAGE : " + \
                 self.personas.get("rappels_dm", {}).get(prefix, "")
@@ -910,8 +926,8 @@ class ChloeBrain(object):
         return "CHLO\u00c9", reponse
 
     def _ask_scenario(self, text):
-        system = self.personas.get("scenario_prompt") \
-            or self.personas["dm_prompt"]
+        system = (self.personas.get("scenario_prompt")
+                  or self.personas["dm_prompt"]) + "\n\n" + STYLE_NATUREL
         payload = [{"role": "system", "content": system}] \
             + self.history["scenario"][-6:] \
             + [{"role": "user", "content": text}]

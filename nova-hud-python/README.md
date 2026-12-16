@@ -80,17 +80,10 @@ Si PowerShell bloque l'activation du venv :
 5. **NOVA** — **interface épurée pour le chat** : juste les boutons
    **DM / SCÉNARIO** en haut, puis **tout l'espace pour les messages** :
    tes bulles à droite (bleues), les réponses de **Chloé / Penny** à gauche
-   (vert = Chloé, orange = Penny), **écrites ET lues à voix haute en même
-   temps** (TTS Windows hors ligne, voix française, automatique — plus de
-   bouton, plus d'onde, plus de statut), champ texte en bas. Les commandes
-   PC (solde, pause, suivant, précédent, CPU/RAM, météo) restent gérées en
-   local et répondent aussi en bulle.
-
-   **Voix isolée** : la voix tourne dans un **processus séparé**
-   (`NOVA-Desk.exe --dire`) — même si le moteur de voix Windows plante,
-   NOVA ne peut plus se fermer toute seule (seule la phrase n'est pas dite).
-   En cas de souci, un journal automatique conserve la trace :
-   `%LOCALAPPDATA%\NovaHud\crash.log`.
+   (vert = Chloé, orange = Penny), **écrites uniquement** (la voix TTS a
+   été retirée à ta demande : plus rien n'est lu à voix haute), champ
+   texte en bas. Les commandes PC (solde, pause, suivant, précédent,
+   CPU/RAM, météo) restent gérées en local et répondent aussi en bulle.
 
 ## Chloé dans NOVA (assistant IA local, optionnel)
 
@@ -158,9 +151,8 @@ Comportement :
   restent gérées en local, même quand Chloé est active.
 - Tout le reste part à **Chloé** (réponse en **bulle de chat**, tag **CHLOÉ**
   ou **PENNY**, 10–60 s selon ton GPU/CPU, la barre d'entrée reste utilisable).
-- **Voix** : dès que Chloé/Penny écrit sa réponse, elle la **dit à voix
-  haute** en même temps (moteur Windows SAPI5 via pyttsx3, hors ligne, voix
-  française choisie automatiquement). Bouton **Voix : ON/OFF** pour couper.
+- **Pas de voix** : les réponses sont écrites uniquement (la lecture
+  à voix haute a été retirée à ta demande).
 - **Chloé hors ligne ?** Vérifie dans l'onglet **Étagère** que ta
   **clé API Groq** est bien collée et que le statut est vert
   (**Groq connecté**). NOVA réessaie à chaque message, sans blocage.
@@ -398,7 +390,7 @@ Groq est idéal si ton PC est lent ; Ollama reste le moteur
 nova-hud-python/
 ├── main.py                → point d'entrée
 ├── requirements.txt       → PySide6, psutil, sounddevice, numpy,
-│                            SpeechRecognition, requests, pyttsx3 (voix),
+│                            SpeechRecognition, requests, pyttsx3,
 │                            tzdata (fuseau France) (+ winrt-* sur Windows)
 ├── README.md
 └── nova/
@@ -406,7 +398,7 @@ nova-hud-python/
     │                        bord haut, ouverture au survol/clic, animation
     │                        240 ms, repli 0,1 s, Ctrl+Espace global, épingler
     ├── theme.py           → palette + QSS (Desktop Island)
-    ├── chloe.py           → cerveau Chloé/Penny (Ollama local) + TTS pyttsx3
+    ├── chloe.py           → cerveau Chloé/Penny (Groq cloud, secours Ollama local)
     ├── eyes_widget.py     → logo 2 points bleus du header (anciens yeux)
     ├── voice.py           → dictée fr-FR, niveau micro, onde sonore
     ├── drawer.py          → header, 5 onglets, chat à bulles, courbe budget,
@@ -432,8 +424,8 @@ compile, et le résultat est `nova-hud-python\dist\NOVA-Desk.exe`.
 
 Notes honnêtes : le premier démarrage du .exe (onefile) prend quelques
 secondes (décompression) ; certains antivirus signalent faussement les
-exe PyInstaller — « Autoriser » suffit. La voix TTS et tout le reste
-marchent pareil que la version Python.
+exe PyInstaller — « Autoriser » suffit. Tout marche pareil que la
+version Python (le chat est écrit uniquement, sans voix).
 
 ## Limites honnêtes
 
