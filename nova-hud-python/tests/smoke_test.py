@@ -697,6 +697,193 @@ try:
 finally:
     _dr.os.path.isdir = _vraie_isdir
 
+# ---------- 13novies. modeles "thinking" (reponse vide) ----------
+class FakeThinking(FakeRequests):
+    """Le modele passe tous ses tokens a reflechir : content vide,
+    reflexion dans le champ 'thinking'."""
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(json or {})
+        if isinstance(self.next_content, Exception):
+            raise self.next_content
+        return type("R", (), {
+            "status_code": 200,
+            "raise_for_status": lambda s: None,
+            "json": lambda s: {"message": {
+                "content": self.next_content,
+                "thinking": "mmmh bb j'ai trop envie de toi ce soir, "
+                            "je pense a toi tout le temps, je veux "
+                            "te sentir pres de moi tout de suite"}},
+            "done": True})()
+
+
+fakeTH = FakeThinking()
+fakeTH.next_content = ""
+chloe_mod.requests = fakeTH
+brainTH = chloe_mod.ChloeBrain()
+tag, rep = brainTH.ask("test thinking")
+check("reponse vide -> secours sur le champ thinking",
+      "envie de toi" in rep)
+check("payload : think=False envoye au serveur",
+      all(j.get("think") is False for j in fakeTH.calls
+          if isinstance(j, dict)))
+
+fakeTH2 = FakeThinking()
+fakeTH2.next_content = (
+    "hhh le modele reflechit </think\n> "
+    "mmmh bb j'ai trop envie de toi ce soir, viens vite, "
+    "te fais passer une bonne soiree chaude, je reve de te "
+    "sentir contre moi toute la nuit")
+chloe_mod.requests = fakeTH2
+brainTH2 = chloe_mod.ChloeBrain()
+tag, rep = brainTH2.ask("test bloc think")
+check("bloc think retire du texte affiche",
+      "le modele reflechit" not in rep and "envie de toi" in rep)
+
+fakeTH3 = FakeThinking()
+fakeTH3.next_content = ("mmmh bb j'ai trop envie de toi ce soir, "
+                        "viens vite, je reve de te sentir contre moi "
+                        "toute la nuit")
+chloe_mod.requests = fakeTH3
+brainTH3 = chloe_mod.ChloeBrain()
+tag, rep = brainTH3.ask("test think orphelin")
+check("balise think orpheline retiree",
+      "</think" not in rep and "envie de toi" in rep)
+
+
+class FakeToujoursVide(FakeRequests):
+    def post(self, url, json=None, timeout=None):
+        self.calls.append(url)
+        return _FakeResp("")
+
+
+fakeE = FakeToujoursVide()
+chloe_mod.requests = fakeE
+brainE = chloe_mod.ChloeBrain()
+try:
+    brainE.ask("test vraiment vide")
+    check("vide persistant : exception levee", False)
+except Exception:
+    check("vide persistant : exception levee", True)
+check("vide persistant : un deuxieme essai tente",
+      len(fakeE.calls) == 2)
+
+# ---------- 13decies. Groq (cloud gratuit) ----------
+class _FakeRespGroq(object):
+    def __init__(self, statut, content=""):
+        self.status_code = statut
+        self._c = content
+        self.text = "erreur {}".format(statut)
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            err = _ReqHTTPError("HTTP {}".format(self.status_code))
+            err.response = self
+            raise err
+    def json(self):
+        return {"choices": [{"message": {"content": self._c}}]}
+
+
+class FakeGroq(FakeRequests):
+    """Repond comme l'API Groq (format OpenAI : choices[0].message)."""
+    def __init__(self):
+        super().__init__()
+        self.payloads = []
+        self.reponse = LONGUE
+        self.statuts = [200]
+        self.last_headers = ""
+    def _statut(self):
+        return self.statuts.pop(0) if self.statuts else 200
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        self.payloads.append(json or {})
+        self.last_headers = str((headers or {}).get("Authorization"))
+        statut = self._statut()
+        if statut >= 400:
+            return _FakeRespGroq(statut)
+        if isinstance(self.reponse, Exception):
+            raise self.reponse
+        return _FakeRespGroq(200, self.reponse)
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        self.last_headers = str((headers or {}).get("Authorization"))
+        return _FakeRespGroq(self._statut())
+
+
+fakeG = FakeGroq()
+chloe_mod.requests = fakeG
+brainG = chloe_mod.ChloeBrain()
+brainG.config["moteur"] = "groq"
+brainG.config["groq_api_key"] = "gsk_test_123"
+check("moteur : groq choisi avec cle", brainG._moteur() == "groq")
+tag, rep = brainG.ask("coucou groq")
+check("groq : reponse lue dans choices", "trop envie" in rep)
+check("groq : tag CHLOE", tag == "CHLO\u00c9")
+check("groq : URL cloud utilisee",
+      any("groq.com" in u for u in fakeG.calls))
+p = fakeG.payloads[0] if fakeG.payloads else {}
+check("groq : modele par defaut",
+      p.get("model") == chloe_mod.GROQ_MODELE_DEFAUT)
+check("groq : max_tokens = num_predict", p.get("max_tokens") == 280)
+check("groq : temperature transmise", p.get("temperature") == 0.75)
+check("groq : pas de keep_alive / options / think",
+      "keep_alive" not in p and "options" not in p
+      and "think" not in p)
+check("groq : header Authorization",
+      fakeG.last_headers == "Bearer gsk_test_123")
+check("groq : ping OK", brainG.ping() is True)
+
+brainG.config["groq_api_key"] = ""
+check("moteur : sans cle -> ollama", brainG._moteur() == "ollama")
+
+brainG2 = chloe_mod.ChloeBrain()
+brainG2.config["moteur"] = "groq"
+brainG2.config["groq_api_key"] = ""
+chloe_mod.requests = FakeRequests()
+tag, rep = brainG2.ask("sans cle")
+check("groq sans cle : repli ollama local", "trop envie" in rep)
+
+fakeG401 = FakeGroq()
+fakeG401.statuts = [401]
+chloe_mod.requests = fakeG401
+brainG401 = chloe_mod.ChloeBrain()
+brainG401.config["moteur"] = "groq"
+brainG401.config["groq_api_key"] = "gsk_bad"
+try:
+    brainG401.ask("test 401")
+    check("groq 401 : exception", False)
+except Exception as e:
+    check("groq 401 : exception", True)
+    check("groq 401 : message clair (cle)", "cle" in str(e))
+
+fakeG400 = FakeGroq()
+fakeG400.statuts = [400, 200]
+chloe_mod.requests = fakeG400
+brainG400 = chloe_mod.ChloeBrain()
+brainG400.config["moteur"] = "groq"
+brainG400.config["groq_api_key"] = "gsk_x"
+brainG400.config["groq_model"] = "modele-inconnu-xyz"
+try:
+    tag, rep = brainG400.ask("test 400")
+    bascule_ok = ("trop envie" in rep
+                  and brainG400.config["groq_model"]
+                  == chloe_mod.GROQ_MODELE_DEFAUT)
+except Exception:
+    bascule_ok = False
+check("groq 400 : modele inconnu -> defaut + 2e essai", bascule_ok)
+
+fakeGV = FakeGroq()
+fakeGV.reponse = ""
+chloe_mod.requests = fakeGV
+brainGV = chloe_mod.ChloeBrain()
+brainGV.config["moteur"] = "groq"
+brainGV.config["groq_api_key"] = "gsk_v"
+try:
+    brainGV.ask("vide groq")
+    check("groq vide : exception", False)
+except Exception:
+    check("groq vide : exception", True)
+
+chloe_mod.requests = fake
+
 # ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------# ---------- 14. voix TTS isolee ----------
 check("pyttsx3 absent dans sandbox", chloe_mod.pyttsx3 is None)
 check("TtsWorker.disponible() == False",

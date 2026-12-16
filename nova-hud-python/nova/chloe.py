@@ -74,6 +74,15 @@ MODELE_ORIGINE_BASE = "llama-3.2-3b-instruct-uncensored-gguf"
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
+# Groq (groq.com) : cloud GRATUIT avec cle API, tres rapide
+# (puces LPU). Moteur alternatif a Ollama : coller la cle
+# gratuite dans l'Etagere (console.groq.com/keys). Limites
+# gratuites variables ; si Groq echoue, NOVA retombe seule
+# sur Ollama local.
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
+GROQ_MODELE_DEFAUT = "llama-3.3-70b-versatile"
+
 # Emojis autorises (point 10 des personas, commun Chloé/Penny).
 # Tout autre emoji (👍, ❤, 😮‍💨...) est retire des reponses.
 EMOJIS_AUTORISES = set("\U0001F609\U0001F525\U0001F618\U0001F60F\u2728"
@@ -379,13 +388,28 @@ def _extraire_dict(src, nom):
 # ------------------------------------------------------------
 # Cerveau Chloé
 # ------------------------------------------------------------
+def _retirer_think(contenu):
+    """Modeles "thinking" (Qwen3...) : retire la reflexion du
+    texte affiche : bloc complet, reflexion tronquee (tout ce
+    qui precede une balise fermee sans ouverture) ou balise
+    fermee orpheline."""
+    contenu = re.sub(r"(?s)<think.*?</think\s*>\s*", "", contenu)
+    contenu = re.sub(r"(?s)^.*?</think\s*>\s*", "", contenu)
+    contenu = re.sub(r"(?s)</think\s*>", "", contenu)
+    return contenu.strip()
+
+
 class ChloeBrain(object):
-    """Appelle le modèle Ollama local avec les personas importés."""
+    """Appelle le modele choisi (Ollama local ou Groq cloud)
+    avec les personas importes."""
 
     def __init__(self):
         self.config = self._charger(_config_path(),
                                     {"host": "http://127.0.0.1:11434",
-                                     "model": "", "actif": True})
+                                     "model": "", "actif": True,
+                                     "moteur": "ollama",
+                                     "groq_api_key": "",
+                                     "groq_model": GROQ_MODELE_DEFAUT})
         self.personas = self._charger(_personas_path(), {})
         self.history = {"dm": [], "scenario": []}
         self._charger_historique()
@@ -399,10 +423,32 @@ class ChloeBrain(object):
         except (OSError, ValueError):
             return dict(defaut)
 
+    # ------------- moteur (Ollama local / Groq cloud) ----------
+    def _moteur_config(self):
+        """Moteur choisi dans chloe.json ('moteur': groq/ollama)."""
+        return ("groq" if str(self.config.get("moteur") or "")
+                .strip().lower() == "groq" else "ollama")
+
+    def _groq_cle(self):
+        """Cle API Groq collee dans l'Etagere ('' si absente)."""
+        return str(self.config.get("groq_api_key") or "").strip()
+
+    def _moteur(self):
+        """Moteur effectif : Groq exige une cle, sinon repli
+        automatique sur Ollama local."""
+        if self._moteur_config() == "groq" and self._groq_cle():
+            return "groq"
+        return "ollama"
+
     @property
     def disponible(self):
-        return bool(self.config.get("actif") and self.config.get("model")
-                    and self.personas.get("dm_prompt") and requests)
+        if not (self.config.get("actif")
+                and self.personas.get("dm_prompt") and requests):
+            return False
+        if self._moteur_config() == "groq":
+            # Groq : rien a telecharger, seule la cle compte.
+            return bool(self._groq_cle())
+        return bool(self.config.get("model"))
 
     @property
     def scenario_disponible(self):
@@ -421,9 +467,20 @@ class ChloeBrain(object):
             pass
 
     def ping(self):
-        """True si Ollama répond (GET /api/tags, 2s max)."""
+        """True si le moteur IA repond (Groq cloud ou Ollama)."""
         if not requests:
             return False
+        if self._moteur_config() == "groq":
+            cle = self._groq_cle()
+            if not cle:
+                return False
+            try:
+                r = requests.get(GROQ_MODELS_URL, timeout=4,
+                                 headers={"Authorization":
+                                          "Bearer " + cle})
+                return r.status_code == 200
+            except Exception:
+                return False
         try:
             r = requests.get(str(self.config.get("host") or "").rstrip("/")
                              + "/api/tags", timeout=2)
@@ -543,6 +600,8 @@ class ChloeBrain(object):
     def _chat(self, messages):
         if not requests:
             raise ConnectionError("Le module requests est absent")
+        if self._moteur() == "groq":
+            return self._chat_groq(messages)
         try:
             return self._chat_brut(messages)
         except requests.HTTPError as e:
@@ -565,6 +624,10 @@ class ChloeBrain(object):
             apres = str(self.config.get("model") or "")
             if apres.lower() == avant.lower():
                 raise self._erreur_ollama(e, statut)
+            return self._chat_brut(messages)
+        except ValueError:
+            # Reponse vide : un seul deuxieme essai (le modele
+            # thinking peut lacher une fois rappelé par think False).
             return self._chat_brut(messages)
 
     def _chat_brut(self, messages):
@@ -604,13 +667,99 @@ class ChloeBrain(object):
             "model": self.config["model"],
             "messages": messages,
             "stream": False,
+            # Empeche les modeles Qwen3 "thinking" de depenser
+            # tous leurs tokens a reflechir sans jamais repondre
+            # (cause de "Reponse Ollama vide"). Ignore sans risque
+            # par les modeles et versions qui ne gerent pas.
+            "think": False,
             "options": options,
             "keep_alive": keep_alive,
         }, timeout=180)
         r.raise_for_status()
-        contenu = r.json().get("message", {}).get("content")
+        msg = r.json().get("message") or {}
+        contenu = msg.get("content") or ""
+        if isinstance(contenu, str):
+            # Modeles "thinking" : la reflexion est retiree du
+            # texte affiche (bloc complet ou balise orpheline).
+            contenu = _retirer_think(contenu)
+        if not contenu:
+            # Secours : la reponse finit parfois dans "thinking"
+            # quand le modele a reflechi sans reecrire la reponse.
+            contenu = (msg.get("thinking") or "").strip()
         if not contenu:
             raise ValueError("Réponse Ollama vide")
+        return contenu
+
+    # ---------------- Groq (cloud gratuit) ----------------
+    def _chat_groq(self, messages):
+        """Appel Groq avec messages d'erreur clairs en francais."""
+        try:
+            return self._chat_groq_brut(messages)
+        except requests.HTTPError as e:
+            statut = getattr(getattr(e, "response", None),
+                             "status_code", None)
+            if statut == 401:
+                raise RuntimeError(
+                    "Groq : cle API refusee (401) - recolle ta cle "
+                    "gratuite de console.groq.com/keys dans "
+                    "l'Etagere")
+            if statut == 429:
+                raise RuntimeError(
+                    "Groq : limite gratuite atteinte (429), "
+                    "reessaie dans quelques minutes ou repasse "
+                    "en Ollama local dans l'Etagere")
+            if statut in (400, 404):
+                model = (str(self.config.get("groq_model") or "")
+                         .strip())
+                if model and model != GROQ_MODELE_DEFAUT:
+                    # Modele groq inconnu/retire : retour au
+                    # modele par defaut + un seul essai de plus.
+                    self.config["groq_model"] = GROQ_MODELE_DEFAUT
+                    self._sauver_config()
+                    return self._chat_groq_brut(messages)
+                raise RuntimeError(
+                    "Groq : modele '{}' refuse ({}) - redemarre "
+                    "NOVA, le modele par defaut sera utilise"
+                    .format(model or GROQ_MODELE_DEFAUT, statut))
+            raise RuntimeError(
+                "Groq a refuse la demande ({})".format(statut))
+
+    def _chat_groq_brut(self, messages):
+        cle = self._groq_cle()
+        if not cle:
+            raise RuntimeError(
+                "Groq : cle API manquante - colle ta cle gratuite "
+                "de console.groq.com/keys dans l'Etagere "
+                "(MOTEUR IA)")
+        model = (str(self.config.get("groq_model") or "").strip()
+                 or GROQ_MODELE_DEFAUT)
+        # temperature / num_predict de OPTIONS_CHAT (overrides
+        # chloe.json compris). Pas de keep_alive, num_ctx,
+        # num_thread : c'est du cloud, rien a regler cote serveur.
+        options = dict(OPTIONS_CHAT)
+        np = self.config.get("num_predict")
+        if isinstance(np, int) and 16 <= np <= 2048:
+            options["num_predict"] = np
+        tp = self.config.get("temperature")
+        if isinstance(tp, (int, float)) and 0.1 <= tp <= 1.5:
+            options["temperature"] = tp
+        r = requests.post(GROQ_URL, json={
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "temperature": options["temperature"],
+            "max_tokens": options["num_predict"],
+        }, timeout=180,
+           headers={"Authorization": "Bearer " + cle})
+        r.raise_for_status()
+        data = r.json()
+        choix = data.get("choices") or [{}]
+        contenu = ((choix[0].get("message") or {}).get("content")
+                   or "")
+        if isinstance(contenu, str):
+            contenu = _retirer_think(contenu)
+        if not contenu:
+            raise ValueError("Réponse Groq vide")
         return contenu
 
     def ask(self, text, mode="dm"):
@@ -786,6 +935,10 @@ class WarmupWorker(QThread):
     def run(self):
         if requests is None:
             self.ready.emit(False)
+            return
+        if self._brain._moteur() == "groq":
+            # Groq : rien a charger en RAM (cloud), pret direct.
+            self.ready.emit(True)
             return
         model = str(self._brain.config.get("model") or "")
         host = str(self._brain.config.get("host") or "").rstrip("/")

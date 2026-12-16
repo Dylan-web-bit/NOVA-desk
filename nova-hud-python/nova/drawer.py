@@ -30,11 +30,11 @@ import sys
 from PySide6.QtCore import QThread, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QLinearGradient, QPainter,
                            QPainterPath, QPen)
-from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QScrollArea,
-                               QStackedWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog,
+                               QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton,
+                               QScrollArea, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from nova.chloe import (ChloeBrain, ChloeWorker, TtsWorker, WarmupWorker,
                         importer_depuis_bot)
@@ -1158,7 +1158,11 @@ class OllamaCheckWorker(QThread):
         self.corrected = False
 
     def run(self):
-        from nova.chloe import requests
+        from nova.chloe import requests, GROQ_MODELS_URL
+        if (str(self._brain.config.get("moteur") or "")
+                .strip().lower() == "groq"):
+            self._verifier_groq(requests, GROQ_MODELS_URL)
+            return
         host = str(self._brain.config.get("host") or "").rstrip("/")
         modele = str(self._brain.config.get("model") or "")
         if not requests or not host:
@@ -1209,6 +1213,38 @@ class OllamaCheckWorker(QThread):
                 msg = ("en marche \u00b7 mod\u00e8le ABSENT (install\u00e9s : " +
                        ", ".join(n[:28] for n in noms_vus[:3]) + ")")
             self.checked.emit(True, msg, False)
+
+
+    def _verifier_groq(self, requests, url):
+        """Statut du moteur Groq : cle presente ? acceptee ?"""
+        cle = str(self._brain.config.get("groq_api_key")
+                  or "").strip()
+        if not cle:
+            self.checked.emit(
+                False, "Groq : colle ta cl\u00e9 API gratuite "
+                       "(console.groq.com/keys)", False)
+            return
+        try:
+            r = requests.get(url, timeout=4,
+                             headers={"Authorization":
+                                      "Bearer " + cle})
+            statut = r.status_code
+        except Exception:
+            self.checked.emit(False,
+                              "Groq injoignable (internet ?)",
+                              False)
+            return
+        if statut == 200:
+            self.checked.emit(True,
+                              "Groq connect\u00e9 (cloud, r\u00e9ponse "
+                              "rapide)", True)
+        elif statut == 401:
+            self.checked.emit(False,
+                              "Groq : cl\u00e9 refus\u00e9e (401) - "
+                              "recolle-la", False)
+        else:
+            self.checked.emit(
+                False, "Groq : erreur {}".format(statut), False)
 
 
 class ShelfTab(QWidget):
@@ -1275,7 +1311,7 @@ class ShelfTab(QWidget):
         zlay.addWidget(_hsep())
         ollama_row = QHBoxLayout()
         ollama_row.setSpacing(6)
-        ol = QLabel("OLLAMA (Chlo\u00e9 & Penny)")
+        ol = QLabel("MOTEUR IA (Chlo\u00e9 & Penny)")
         ol.setObjectName("CardLabel")
         ollama_row.addWidget(ol)
         self.ollama_status = QLabel("v\u00e9rification...")
@@ -1316,6 +1352,27 @@ class ShelfTab(QWidget):
         chloe_row.addWidget(self.btn_pull)
         zlay.addLayout(chloe_row)
 
+        moteur_row = QHBoxLayout()
+        moteur_row.setSpacing(6)
+        self.moteur_combo = QComboBox()
+        self.moteur_combo.addItem("Ollama local", "ollama")
+        self.moteur_combo.addItem(
+            "Groq cloud (gratuit, rapide)", "groq")
+        self.moteur_combo.setToolTip(
+            "Groq = cloud GRATUIT tr\u00e8s rapide (cl\u00e9 API sur "
+            "console.groq.com/keys). Si Groq est indisponible, "
+            "NOVA retombe toute seule sur Ollama local.")
+        moteur_row.addWidget(self.moteur_combo)
+        self.groq_key_edit = QLineEdit()
+        self.groq_key_edit.setEchoMode(QLineEdit.Password)
+        self.groq_key_edit.setPlaceholderText(
+            "cl\u00e9 API Groq (gsk_...)")
+        self.groq_key_edit.setToolTip(
+            "Colle ici ta cl\u00e9 API gratuite cr\u00e9\u00e9e sur "
+            "console.groq.com/keys, puis choisis Groq ci-dessus")
+        moteur_row.addWidget(self.groq_key_edit, 1)
+        zlay.addLayout(moteur_row)
+
         self._ollama_worker = None
         self._warm_worker = None
         self._warm_lance = False
@@ -1323,6 +1380,11 @@ class ShelfTab(QWidget):
         self._pull_timer.setInterval(8000)
         self._pull_timer.timeout.connect(self._ollama_verifier)
         self._brain = ChloeBrain()
+        self._moteur_charger()
+        self.moteur_combo.currentIndexChanged.connect(
+            self._moteur_change)
+        self.groq_key_edit.editingFinished.connect(
+            self._moteur_sauver)
         QTimer.singleShot(800, self._ollama_verifier)
 
         self.setAcceptDrops(True)
@@ -1413,9 +1475,39 @@ class ShelfTab(QWidget):
         self._ollama_worker.finished.connect(self._on_ollama_done)
         self._ollama_worker.start()
 
+    # ---------------- moteur IA (Ollama / Groq) ----------------
+    def _moteur_charger(self):
+        moteur = (str(self._brain.config.get("moteur") or "")
+                  .strip().lower())
+        self.moteur_combo.blockSignals(True)
+        self.moteur_combo.setCurrentIndex(
+            1 if moteur == "groq" else 0)
+        self.moteur_combo.blockSignals(False)
+        self.groq_key_edit.setText(
+            str(self._brain.config.get("groq_api_key") or ""))
+
+    def _moteur_change(self, idx):
+        self._brain.config["moteur"] = (
+            "groq" if self.moteur_combo.itemData(idx) == "groq"
+            else "ollama")
+        self._moteur_sauver()
+
+    def _moteur_sauver(self):
+        self._brain.config["groq_api_key"] = \
+            self.groq_key_edit.text().strip()
+        self._brain._sauver_config()
+        self.chloe_config_changed.emit()
+        self._refresh_chloe_state()
+        self._ollama_verifier()
+
     def _refresh_chloe_state(self):
         if self._brain.disponible:
-            self.chloe_state_lbl.setText("Chlo\u00e9 : pr\u00eate")
+            if self._brain._moteur() == "groq":
+                self.chloe_state_lbl.setText(
+                    "Chlo\u00e9 : pr\u00eate (Groq cloud)")
+            else:
+                self.chloe_state_lbl.setText(
+                    "Chlo\u00e9 : pr\u00eate")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#38E8B0; font-size:10px;")
         elif not (self._brain.personas.get("dm_prompt")):
@@ -1497,7 +1589,11 @@ class ShelfTab(QWidget):
                 self._warm_worker.start()
         self._refresh_chloe_state()
         if not en_marche:
-            self.ollama_status.setText("\u00e9teint \u2014 clique Lancer Ollama")
+            if message:
+                self.ollama_status.setText(message)
+            else:
+                self.ollama_status.setText(
+                    "\u00e9teint \u2014 clique Lancer Ollama")
             self.ollama_status.setStyleSheet(
                 "color:#8E8E93; font-size:10px;")
         elif modele_pret:

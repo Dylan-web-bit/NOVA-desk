@@ -316,6 +316,50 @@ Pour forcer un emplacement précis (autre nom de dossier), ajoute dans
 Ce chemin est prioritaire sur la détection automatique.
 
 
+## Groq : moteur cloud gratuit (le plus rapide, a la place d'Ollama)
+
+Tu peux Brancher Chloé et Penny sur **Groq** (groq.com) : un cloud
+**gratuit** avec une clé API, spécialisé dans la vitesse (réponses en
+1 à 2 secondes, même sans bon PC, rien à télécharger, rien à faire
+tourner chez toi).
+
+### Mise en route (5 minutes)
+
+1. Crée un compte gratuit sur **console.groq.com**.
+2. Dans **API Keys** → **Create API Key** → copie la clé
+   (elle commence par `gsk_...`).
+3. Dans NOVA, onglet **Étagère** → ligne **MOTEUR IA** :
+   colle la clé dans le champ, puis choisis **Groq cloud
+   (gratuit, rapide)** dans le menu. C'est tout — le statut
+   passe au vert quand Groq accepte la clé.
+
+Le modèle utilisé par défaut est `llama-3.3-70b-versatile` (bien plus
+intelligent que le 3B local). Pour en changer :
+`%LOCALAPPDATA%\NovaHud\chloe.json` → `"groq_model": "llama-3.1-8b-instant"`.
+
+### Limites honnêtes de Groq (lis avant de choisir)
+
+- **Gratuit mais limité** : quotas par minute et par jour qui
+  dépendent du modèle et de la charge (ils changent régulièrement).
+  En cas de limite atteinte (erreur 429), NOVA l'affiche clairement :
+  réessaie quelques minutes plus tard ou repasse en Ollama.
+- **Censuré** : contrairement au modèle *abliterated* installé chez
+  Ollama, les modèles de Groq sont les versions officielles. Le
+  système anti-refus de NOVA (rappels + réécriture automatique)
+  fonctionne aussi avec Groq, mais aucun résultat n'est garanti
+  à 100 % comme en local.
+- **Tes messages partent sur leurs serveurs** (c'est un cloud) :
+  si tu veux que tout reste sur ton PC, garde Ollama.
+- **Internet requis** ; hors connexion, NOVA retombe toute seule
+  sur Ollama local puis sur le mode hors ligne.
+
+Bon à savoir : la clé est stockée uniquement dans
+`%LOCALAPPDATA%\NovaHud\chloe.json` sur TON PC. Le réglage
+`"moteur"` (`"groq"` ou `"ollama"`) s'y trouve aussi.
+Groq est idéal si ton PC est lent ; Ollama reste le moteur
+100 % privé et sans limite.
+
+
 ## Structure
 
 ```
