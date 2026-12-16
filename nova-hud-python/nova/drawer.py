@@ -15,7 +15,7 @@
 #   courbe interactive : clic gauche = point, clic droit x2
 #   = comparaison ; tendance >= -> En hausse
 # - Etagere : grille 3 colonnes, drag & drop, Vider,
-#   + raccourci "Lancer Ollama" (serveur + modele verifie)
+#   + moteur IA Groq (cle API, statut en direct)
 # - NOVA : interface epuree (boutons DM / Scénario, bulles,
 #   saisie) ; reponse ecrite + voix TTS (pyttsx3) en meme
 #   temps, commandes PC locales (budget, media, systeme,
@@ -30,11 +30,11 @@ import sys
 from PySide6.QtCore import QThread, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QLinearGradient, QPainter,
                            QPainterPath, QPen)
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog,
-                               QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QPushButton,
-                               QScrollArea, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
+                               QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QPushButton, QScrollArea,
+                               QStackedWidget, QVBoxLayout,
+                               QWidget)
 
 from nova.chloe import (ChloeBrain, ChloeWorker, TtsWorker, WarmupWorker,
                         importer_depuis_bot)
@@ -1318,14 +1318,6 @@ class ShelfTab(QWidget):
         self.ollama_status.setObjectName("Tiny")
         ollama_row.addWidget(self.ollama_status)
         ollama_row.addStretch(1)
-        self.ollama_btn = QPushButton("Lancer Ollama")
-        self.ollama_btn.setObjectName("RoundBtn")
-        self.ollama_btn.setCursor(Qt.PointingHandCursor)
-        self.ollama_btn.setToolTip(
-            "D\u00e9marre le serveur Ollama (n\u00e9cessaire pour Chlo\u00e9 et "
-            "Penny), puis v\u00e9rifie que ton mod\u00e8le est bien l\u00e0")
-        self.ollama_btn.clicked.connect(self._ollama_lancer)
-        ollama_row.addWidget(self.ollama_btn)
         zlay.addLayout(ollama_row)
 
         chloe_row = QHBoxLayout()
@@ -1342,47 +1334,29 @@ class ShelfTab(QWidget):
             "Penny (Sc\u00e9nario) sont import\u00e9s automatiquement")
         self.btn_import.clicked.connect(self._importer_bot)
         chloe_row.addWidget(self.btn_import)
-        self.btn_pull = QPushButton("T\u00e9l\u00e9charger le mod\u00e8le")
-        self.btn_pull.setObjectName("RoundBtn")
-        self.btn_pull.setCursor(Qt.PointingHandCursor)
-        self.btn_pull.setToolTip(
-            "Lance 'ollama pull' pour t\u00e9l\u00e9charger le mod\u00e8le de "
-            "Chlo\u00e9 / Penny (plusieurs minutes, sans fen\u00eatre noire)")
-        self.btn_pull.clicked.connect(self._pull_modele)
-        chloe_row.addWidget(self.btn_pull)
         zlay.addLayout(chloe_row)
 
         moteur_row = QHBoxLayout()
         moteur_row.setSpacing(6)
-        self.moteur_combo = QComboBox()
-        self.moteur_combo.addItem("Ollama local", "ollama")
-        self.moteur_combo.addItem(
-            "Groq cloud (gratuit, rapide)", "groq")
-        self.moteur_combo.setToolTip(
-            "Groq = cloud GRATUIT tr\u00e8s rapide (cl\u00e9 API sur "
-            "console.groq.com/keys). Si Groq est indisponible, "
-            "NOVA retombe toute seule sur Ollama local.")
-        moteur_row.addWidget(self.moteur_combo)
+        ml = QLabel("CL\u00c9 API GROQ")
+        ml.setObjectName("CardLabel")
+        moteur_row.addWidget(ml)
         self.groq_key_edit = QLineEdit()
         self.groq_key_edit.setEchoMode(QLineEdit.Password)
         self.groq_key_edit.setPlaceholderText(
-            "cl\u00e9 API Groq (gsk_...)")
+            "colle ta cl\u00e9 ici (gsk_...)")
         self.groq_key_edit.setToolTip(
-            "Colle ici ta cl\u00e9 API gratuite cr\u00e9\u00e9e sur "
-            "console.groq.com/keys, puis choisis Groq ci-dessus")
+            "Gratuite sur console.groq.com/keys \u2014 colle-la ici, "
+            "c'est le SEUL r\u00e9glage n\u00e9cessaire (rien à "
+            "installer sur ton PC)")
         moteur_row.addWidget(self.groq_key_edit, 1)
         zlay.addLayout(moteur_row)
 
         self._ollama_worker = None
         self._warm_worker = None
         self._warm_lance = False
-        self._pull_timer = QTimer(self)
-        self._pull_timer.setInterval(8000)
-        self._pull_timer.timeout.connect(self._ollama_verifier)
         self._brain = ChloeBrain()
         self._moteur_charger()
-        self.moteur_combo.currentIndexChanged.connect(
-            self._moteur_change)
         self.groq_key_edit.editingFinished.connect(
             self._moteur_sauver)
         QTimer.singleShot(800, self._ollama_verifier)
@@ -1477,31 +1451,9 @@ class ShelfTab(QWidget):
 
     # ---------------- moteur IA (Ollama / Groq) ----------------
     def _moteur_charger(self):
-        moteur = (str(self._brain.config.get("moteur") or "")
-                  .strip().lower())
-        if moteur not in ("groq", "ollama"):
-            moteur = self._brain._moteur_config()
-        self.moteur_combo.blockSignals(True)
-        self.moteur_combo.setCurrentIndex(
-            1 if moteur == "groq" else 0)
-        self.moteur_combo.blockSignals(False)
+        """Affiche la cle enregistree (masquee) dans le champ."""
         self.groq_key_edit.setText(
             str(self._brain.config.get("groq_api_key") or ""))
-        self._moteur_ui()
-
-    def _moteur_ui(self):
-        """En mode Groq : rien a installer ni lancer localement,
-        les boutons Ollama sont masques."""
-        groq = self._brain._moteur_config() == "groq"
-        self.ollama_btn.setVisible(not groq)
-        self.btn_pull.setVisible(not groq)
-
-    def _moteur_change(self, idx):
-        self._brain.config["moteur"] = (
-            "groq" if self.moteur_combo.itemData(idx) == "groq"
-            else "ollama")
-        self._moteur_ui()
-        self._moteur_sauver()
 
     def _moteur_sauver(self):
         self._brain.config["groq_api_key"] = \
@@ -1536,8 +1488,8 @@ class ShelfTab(QWidget):
                 "color:#FF6B2B; font-size:10px;")
         else:
             self.chloe_state_lbl.setText(
-                "Chlo\u00e9 : mod\u00e8le manquant \u2014 clique "
-                "T\u00e9l\u00e9charger le mod\u00e8le")
+                "Chlo\u00e9 : cl\u00e9 API Groq manquante \u2014 colle-la "
+                "dans le champ CL\u00c9 API GROQ")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#FF6B2B; font-size:10px;")
 
@@ -1564,42 +1516,11 @@ class ShelfTab(QWidget):
             "color:#38E8B0; font-size:10px;")
         self._ollama_verifier()
 
-    def _pull_modele(self):
-        modele = str(self._brain.config.get("model") or "")
-        if not modele:
-            self.chloe_state_lbl.setText(
-                "Pas de mod\u00e8le configur\u00e9 \u2014 clique Importer BOT.py")
-            self.chloe_state_lbl.setStyleSheet(
-                "color:#FF6B2B; font-size:10px;")
-            return
-        exe = shutil.which("ollama")
-        if exe is None:
-            self.ollama_status.setText(
-                "Ollama non install\u00e9 \u2014 ollama.com/download")
-            return
-        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        env = _env_ollama(self._brain.config)
-        try:
-            subprocess.Popen([exe, "pull", modele], creationflags=flags,
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, env=env)
-        except OSError as e:
-            self.chloe_state_lbl.setText(
-                "t\u00e9l\u00e9chargement impossible : {}".format(str(e)[:60]))
-            return
-        self.chloe_state_lbl.setText(
-            "T\u00e9l\u00e9chargement du mod\u00e8le... (plusieurs minutes, "
-            "le statut passe au vert tout seul)")
-        self.chloe_state_lbl.setStyleSheet(
-            "color:#38BDF8; font-size:10px;")
-        self._pull_timer.start()
-
     def _on_ollama_checked(self, en_marche, message, modele_pret):
         if getattr(self._ollama_worker, "corrected", False):
             self._brain = ChloeBrain()
             self.chloe_config_changed.emit()
         if modele_pret:
-            self._pull_timer.stop()
             if not self._warm_lance:
                 self._warm_lance = True
                 self._warm_worker = WarmupWorker(self._brain, self)
@@ -1611,7 +1532,7 @@ class ShelfTab(QWidget):
                 self.ollama_status.setText(message)
             else:
                 self.ollama_status.setText(
-                    "\u00e9teint \u2014 clique Lancer Ollama")
+                    "\u00e9teint \u2014 colle ta cl\u00e9 API Groq")
             self.ollama_status.setStyleSheet(
                 "color:#8E8E93; font-size:10px;")
         elif modele_pret:
@@ -1635,28 +1556,6 @@ class ShelfTab(QWidget):
         if self._warm_worker is not None:
             self._warm_worker.deleteLater()
             self._warm_worker = None
-
-    def _ollama_lancer(self):
-        exe = shutil.which("ollama")
-        if exe is None:
-            self.ollama_status.setText(
-                "Ollama non install\u00e9 \u2014 ollama.com/download")
-            self.ollama_status.setStyleSheet(
-                "color:#FF6B2B; font-size:10px;")
-            return
-        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-        env = _env_ollama(getattr(self, "_brain", None)
-                          and self._brain.config or None)
-        try:
-            subprocess.Popen([exe, "serve"], creationflags=flags,
-                             stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, env=env)
-        except OSError as e:
-            self.ollama_status.setText(
-                "impossible de lancer : {}".format(e))
-            return
-        self.ollama_status.setText("d\u00e9marrage...")
-        QTimer.singleShot(3000, self._ollama_verifier)
 
     # ---------------- rendu grille 3 colonnes ----------------
     def _render(self):

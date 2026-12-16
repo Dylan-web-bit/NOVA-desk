@@ -74,8 +74,10 @@ check("conversion EUR -> Ar", abs(TO_AR["EUR"] - 5050.0) < 1e-9)
 # ---------- 4. etagere ----------
 st = d.shelf_tab
 for attr in ("drop_zone", "open_sel_btn", "del_sel_btn", "ollama_status",
-             "ollama_btn", "chloe_state_lbl", "btn_import", "btn_pull"):
+             "groq_key_edit", "chloe_state_lbl", "btn_import"):
     check("etagere : {}".format(attr), hasattr(st, attr))
+check("etagere : plus aucun bouton Ollama",
+      not hasattr(st, "ollama_btn") and not hasattr(st, "btn_pull"))
 st._add_path("/tmp/f1.txt")
 st._add_path("/tmp/f2.txt")
 check("etagere : 2 fichiers ajoutes", len(st._files) == 2)

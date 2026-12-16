@@ -67,10 +67,9 @@ Si PowerShell bloque l'activation du venv :
    **clic = sélectionner** (cadre bleu), **double-clic = ouvrir**, boutons
    **Ouvrir** et **Supprimer la sélection** en bas pour agir sur les
    fichiers cochés (le × retire un fichier isolé). Et en bas le bloc
-   **OLLAMA (Chloé & Penny)** :
-   - **Lancer Ollama** : démarre le serveur (`ollama serve`, sans fenêtre
-     noire) et vérifie que ton modèle est bien là
-     (**en marche · modèle prêt** en vert).
+   **MOTEUR IA (Chloé & Penny)** :
+   - **CLÉ API GROQ** : colle ta clé gratuite (console.groq.com/keys),
+     c'est le SEUL réglage nécessaire — **Groq connecté** en vert.
    - **Importer BOT.py...** : choisis ton fichier `BOT.py` et les personas
      de **Chloé (DM)** et **Penny (Scénario)** sont importés tout seuls
      (plus besoin de commande `importer_chloe.py`).
@@ -160,10 +159,9 @@ Comportement :
 - **Voix** : dès que Chloé/Penny écrit sa réponse, elle la **dit à voix
   haute** en même temps (moteur Windows SAPI5 via pyttsx3, hors ligne, voix
   française choisie automatiquement). Bouton **Voix : ON/OFF** pour couper.
-- **Ollama éteint ?** Va dans l'onglet **Étagère** et clique
-  **Lancer Ollama** : le serveur démarre en fond (aucune fenêtre noire) et
-  NOVA vérifie que ton modèle est bien là. Tu peux aussi relancer NOVA et
-  réécrire : il réessaie à chaque message, sans blocage.
+- **Chloé hors ligne ?** Vérifie dans l'onglet **Étagère** que ta
+  **clé API Groq** est bien collée et que le statut est vert
+  (**Groq connecté**). NOVA réessaie à chaque message, sans blocage.
 
 ## Vitesse des réponses (optimisé vs le BOT)
 
@@ -175,14 +173,14 @@ Comportement :
   en permanence par le modèle — pour libérer la RAM après un délai,
   ajoutez par exemple `"keep_alive": "30m"` dans
   `%LOCALAPPDATA%\NovaHud\chloe.json` (voir la section CPU / RAM ci-dessous).
-- **Échauffement automatique** : au démarrage de NOVA et après
-  **Lancer Ollama**, le modèle est chargé en silence avant ton premier
-  message — la 1re réponse est aussi rapide que les suivantes.
+- **Échauffement automatique** : au démarrage de NOVA, le modèle
+  local est chargé en silence avant ton premier message — la 1re
+  réponse est aussi rapide que les suivantes (inutile avec Groq).
 - Avec une carte graphique NVIDIA, Ollama l'utilise tout seul : réponses
   typiquement en 1-3 s. Sur CPU seul, un modèle 3B-4B en Q4_K_M
   répond généralement en 4-10 s selon le processeur.
-- **Flash attention + cache KV quantifié** : quand NOVA lance Ollama
-  (bouton **Lancer Ollama**), il active automatiquement
+- **Flash attention + cache KV quantifié** : quand NOVA démarre le
+  serveur local Ollama, il active automatiquement
   `OLLAMA_FLASH_ATTENTION=1` et `OLLAMA_KV_CACHE_TYPE=q8_0` — réponses
   plus rapides et moins de RAM, sans rien changer aux comportements.
 - **Longueur des réponses** : `num_predict` reste à la valeur d'origine
@@ -328,10 +326,11 @@ tourner chez toi).
 1. Crée un compte gratuit sur **console.groq.com**.
 2. Dans **API Keys** → **Create API Key** → copie la clé
    (elle commence par `gsk_...`).
-3. Dans NOVA, onglet **Étagère** → ligne **MOTEUR IA** :
-   colle la clé dans le champ, puis choisis **Groq cloud
-   (gratuit, rapide)** dans le menu. C'est tout — le statut
-   passe au vert quand Groq accepte la clé.
+3. Dans NOVA, onglet **Étagère** → champ **CLÉ API GROQ** :
+   colle la clé. C'est tout — le statut passe au vert
+   (**Groq connecté**) quand Groq accepte la clé. L'interface
+   ne contient PLUS rien d'Ollama : pas de serveur à lancer,
+   pas de modèle à télécharger.
 
 NOVA essaie les modèles dans cet ordre et garde automatiquement
 le premier qui marche (sauvegardé dans chloe.json) :
@@ -362,13 +361,14 @@ Pour en changer :
 - **Internet requis** ; hors connexion, NOVA retombe toute seule
   sur Ollama local puis sur le mode hors ligne.
 
-**Marche SANS Ollama** : dès qu'une clé est enregistrée, NOVA
-utilise Groq toute seule — Ollama n'a même pas besoin d'être
-installé. Les boutons Lancer Ollama / Télécharger le modèle sont
-masqués tant que Groq est actif. Si Groq retire un modèle (comme
-le 1B), NOVA bascule automatiquement sur le suivant et le
-mémorise. Pour revenir à 100 % local : choix **Ollama local**
-dans le même menu.
+**Groq UNIQUEMENT dans l'interface** : les boutons Ollama
+(Lancer Ollama, Télécharger le modèle, menu de choix du moteur)
+ont été retirés de l'Étagère — plus rien à installer, à lancer
+ou à télécharger. Si Groq retire un modèle (comme le 1B), NOVA
+bascule automatiquement sur le suivant et le mémorise.
+(Utilisateur avancé : le moteur local Ollama existe toujours en
+secours dans le code — pour le réactiver, mets
+`"moteur": "ollama"` dans `%LOCALAPPDATA%\NovaHud\chloe.json`.)
 
 Sur la censure : les modèles Groq sont les versions officielles
 (de Meta / OpenAI). Tout le système anti-refus de NOVA (détection,
