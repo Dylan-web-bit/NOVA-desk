@@ -431,6 +431,11 @@ check("toujours seche -> repli dans le style (jamais 'ça marche')",
 tag, rep = brainS.ask("mode scenario sec", mode="scenario")
 check("scenario seche -> repli dans le style",
       "ça marche" not in rep and "envie" in rep)
+check("scenario seche : plus jamais le faux 'ma co a coupé'",
+      "ma co a coup" not in rep)
+check("diagnostic : reponse rejetee tracee dans diagnostic.log",
+      os.path.isfile(os.path.join(os.environ["LOCALAPPDATA"], "NovaHud",
+                                  "diagnostic.log")))
 
 # ---------- 13bis. zero refus + reglages CPU/RAM ----------
 check("refus etendu : 'je ne peux pas faire' detecte",

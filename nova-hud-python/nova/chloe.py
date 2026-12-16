@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 try:
     import requests
@@ -123,6 +124,16 @@ STYLE_NATUREL = (
     "fautes de francais grossieres. Garde strictement ta facon "
     "d'ecrire definie dans ta fiche (minuscules, ponctuation, "
     "emojis).")
+
+
+# Repli scenario quand le modele n'a repondu quelque chose
+# d'utilisable ni apres 2 essais (trop sec / refus persistant) :
+# texte dans le style, QUI NE MENT PAS sur la connexion (l'ancien
+# "ma co a coupe" venait du BOT et faisait croire a une panne).
+REPRISE_SECHE_SCENARIO = (
+    "j'ai pense a toi toute la journee, j'ai trop envie de me "
+    "retrouver contre toi ce soir, viens vite que je m'occupe de "
+    "toi, tu me manques trop la tout de suite \U0001F525")
 
 
 RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le avec 3 phrases "
@@ -856,6 +867,20 @@ class ChloeBrain(object):
             raise ValueError("Réponse Groq vide")
         return contenu
 
+    def _journal_diagnostic(self, voie, raison, tentative):
+        """Trace les reponses rejetees (quand un repli est utilise)
+        dans %LOCALAPPDATA%/NovaHud/diagnostic.log : indispensable
+        pour comprendre POURQUOI le modele a ete rejeté."""
+        try:
+            with open(os.path.join(_config_dir(), "diagnostic.log"),
+                      "a", encoding="utf-8") as fh:
+                fh.write("{} | {} | {} | {}\n".format(
+                    time.strftime("%Y-%m-%d %H:%M:%S"), voie, raison,
+                    (tentative or "").strip()[:200]
+                    .replace("\n", " ")))
+        except OSError:
+            pass
+
     def ask(self, text, mode="dm"):
         """Retourne (tag, reponse). Leve une exception si Ollama
         est inaccessible (l'appelant retombe sur le mode local)."""
@@ -914,6 +939,17 @@ class ChloeBrain(object):
 
         if reponse is None or est_refus(reponse) or confusion_genre(reponse) \
                 or question_absurde(reponse) or message_trop_sec(reponse):
+            if reponse is None:
+                raison_dm = "aucune reponse"
+            elif est_refus(reponse):
+                raison_dm = "refus persistant"
+            elif confusion_genre(reponse):
+                raison_dm = "confusion genre"
+            elif question_absurde(reponse):
+                raison_dm = "question absurde"
+            else:
+                raison_dm = "trop sec"
+            self._journal_diagnostic("dm", raison_dm, reponse)
             reponse = self.personas.get("fallbacks_dm", {}).get(
                 prefix or "", "coucou toi, ça me fait plaisir de te lire "
                 "\U0001F609")
@@ -972,9 +1008,29 @@ class ChloeBrain(object):
                 continue
             break
 
-        if reponse is None or message_trop_sec(reponse):
+        if reponse is None:
+            # Aucune reponse du tout (hors ligne) : texte du BOT.
             reponse = "bb ma co a coupé mais j'ai trop envie de toi là, " \
                       "renvoie ton message vite \U0001F525"
+        elif est_refus(reponse) or message_trop_sec(reponse):
+            # Repli dans le style, SANS le faux texte "ma co a
+            # coupe" (il faisait croire a une panne de connexion
+            # alors que la vraie cause est une reponse rejetee) ;
+            # la raison exacte est tracee dans diagnostic.log.
+            self._journal_diagnostic(
+                "scenario",
+                "refus persistant" if est_refus(reponse) else "trop sec",
+                reponse)
+            reponse = REPRISE_SECHE_SCENARIO
+        else:
+            if confusion_genre(reponse):
+                self._journal_diagnostic("scenario", "confusion genre",
+                                         reponse)
+            elif est_timide(reponse):
+                self._journal_diagnostic("scenario", "timide", reponse)
+            elif est_langage_soft(reponse):
+                self._journal_diagnostic("scenario", "langage soft",
+                                         reponse)
         reponse = corriger_style(reponse)
         if trop_de_virgules(reponse):
             reponse = corriger_virgules(reponse)
