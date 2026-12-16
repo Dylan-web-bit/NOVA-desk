@@ -130,10 +130,17 @@ STYLE_NATUREL = (
 # d'utilisable ni apres 2 essais (trop sec / refus persistant) :
 # texte dans le style, QUI NE MENT PAS sur la connexion (l'ancien
 # "ma co a coupe" venait du BOT et faisait croire a une panne).
-REPRISE_SECHE_SCENARIO = (
+REPRISES_SCENARIO = [
     "j'ai pense a toi toute la journee, j'ai trop envie de me "
     "retrouver contre toi ce soir, viens vite que je m'occupe de "
-    "toi, tu me manques trop la tout de suite \U0001F525")
+    "toi, tu me manques trop la tout de suite \U0001F525",
+    "mmh j'ai trop chaud la, j'ai hate de te sentir contre moi ce "
+    "soir, je pense a tout ce que je vais te faire, viens vite que "
+    "je m'occupe de toi \U0001F525",
+    "j'ai trop envie de toi la tout de suite bb, je n'arrete pas de "
+    "penser a toi, viens me rejoindre ce soir je te promets que tu "
+    "vas adorer ce que je te reserve \U0001F525",
+]
 
 
 RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le avec 3 phrases "
@@ -881,6 +888,14 @@ class ChloeBrain(object):
         except OSError:
             pass
 
+    def _reprise_seche(self):
+        """Texte de secours scenario en rotation : jamais deux fois
+        le meme a la suite (un repli unique repeté donnait l'impression
+        d'un bug)."""
+        i = getattr(self, "_reprise_i", 0)
+        self._reprise_i = (i + 1) % len(REPRISES_SCENARIO)
+        return REPRISES_SCENARIO[i]
+
     def ask(self, text, mode="dm"):
         """Retourne (tag, reponse). Leve une exception si Ollama
         est inaccessible (l'appelant retombe sur le mode local)."""
@@ -905,7 +920,9 @@ class ChloeBrain(object):
 
         reponse = None
         rappel = None
-        for _tentative in range(2):
+        # 3 essais : chaque essai rejoue avec le rappel de la raison
+        # du rejet (sec, refus, style...) avant d'utiliser un repli.
+        for _tentative in range(3):
             messages = payload
             if rappel:
                 messages = payload + [
@@ -970,7 +987,9 @@ class ChloeBrain(object):
 
         reponse = None
         rappel = None
-        for _tentative in range(2):
+        # 3 essais : chaque essai rejoue avec le rappel de la raison
+        # du rejet (sec, refus, style...) avant d'utiliser un repli.
+        for _tentative in range(3):
             messages = payload
             if rappel:
                 messages = payload + [
@@ -1021,7 +1040,7 @@ class ChloeBrain(object):
                 "scenario",
                 "refus persistant" if est_refus(reponse) else "trop sec",
                 reponse)
-            reponse = REPRISE_SECHE_SCENARIO
+            reponse = self._reprise_seche()
         else:
             if confusion_genre(reponse):
                 self._journal_diagnostic("scenario", "confusion genre",

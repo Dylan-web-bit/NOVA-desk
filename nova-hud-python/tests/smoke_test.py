@@ -436,6 +436,10 @@ check("scenario seche : plus jamais le faux 'ma co a coupé'",
 check("diagnostic : reponse rejetee tracee dans diagnostic.log",
       os.path.isfile(os.path.join(os.environ["LOCALAPPDATA"], "NovaHud",
                                   "diagnostic.log")))
+rep1 = brainS.ask("scenario sec rotation 1", mode="scenario")[1]
+rep2 = brainS.ask("scenario sec rotation 2", mode="scenario")[1]
+check("replis scenario : rotation, jamais deux fois le meme",
+      rep1 != rep2)
 
 # ---------- 13bis. zero refus + reglages CPU/RAM ----------
 check("refus etendu : 'je ne peux pas faire' detecte",
