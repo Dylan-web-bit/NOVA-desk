@@ -712,6 +712,7 @@ class ChloeBrain(object):
         preferentiel suivant quand Groq refuse celui configure
         (modeles retires par Groq, ex. llama-3.2-1b-preview)."""
         essais = 0
+        essais_vide = 0
         deja = []
         while True:
             try:
@@ -754,10 +755,33 @@ class ChloeBrain(object):
                         str(self.config.get("groq_model") or "")
                         .strip() or GROQ_MODELE_DEFAUT, statut))
             except ValueError:
-                # Reponse vide : un seul deuxieme essai.
-                return self._chat_groq_brut(messages)
+                # Reponse vide : un deuxieme essai, puis bascule
+                # vers le modele suivant (un raisonneur qui depense
+                # tous ses tokens ne rend jamais de texte).
+                essais_vide += 1
+                if essais_vide == 1:
+                    continue
+                actuel = (str(self.config.get("groq_model") or "")
+                          .strip() or GROQ_MODELE_DEFAUT)
+                deja.append(actuel.lower())
+                suivant = ""
+                for m in GROQ_MODELES_PREFERES:
+                    if m.lower() not in deja:
+                        suivant = m
+                        break
+                if suivant and essais < len(GROQ_MODELES_PREFERES):
+                    self.config["groq_model"] = suivant
+                    self._sauver_config()
+                    essais += 1
+                    essais_vide = 0
+                    continue
+                raise RuntimeError(
+                    "Groq : le modele '{}' renvoie une reponse "
+                    "vide - reessaie dans quelques secondes ou "
+                    "change 'groq_model' dans chloe.json".format(
+                        actuel))
 
-    def _chat_groq_brut(self, messages):
+    def _chat_groq_brut(self, messages, max_tokens=None):
         cle = self._groq_cle()
         if not cle:
             raise RuntimeError(
@@ -776,21 +800,31 @@ class ChloeBrain(object):
         tp = self.config.get("temperature")
         if isinstance(tp, (int, float)) and 0.1 <= tp <= 1.5:
             options["temperature"] = tp
-        r = requests.post(GROQ_URL, json={
+        payload = {
             "model": model,
             "messages": messages,
             "stream": False,
             "temperature": options["temperature"],
-            "max_tokens": options["num_predict"],
-        }, timeout=180,
-           headers={"Authorization": "Bearer " + cle})
+            "max_tokens": max_tokens or options["num_predict"],
+        }
+        if model.lower().startswith("openai/gpt-oss"):
+            # Modeles raisonneurs : sans ça, la reflexion consomme
+            # tous les tokens et la reponse arrive vide.
+            payload["reasoning_effort"] = "none"
+        r = requests.post(GROQ_URL, json=payload, timeout=180,
+                          headers={"Authorization": "Bearer " + cle})
         r.raise_for_status()
         data = r.json()
         choix = data.get("choices") or [{}]
         contenu = ((choix[0].get("message") or {}).get("content")
                    or "")
+        fin = str(choix[0].get("finish_reason") or "")
         if isinstance(contenu, str):
             contenu = _retirer_think(contenu)
+        if not contenu and fin == "length" and max_tokens is None:
+            # Le modele a tout depense avant d'ecrire (reflexion)
+            # : on relance UNE fois avec une longueur doublee.
+            return self._chat_groq_brut(messages, max_tokens=1024)
         if not contenu:
             raise ValueError("Réponse Groq vide")
         return contenu

@@ -771,9 +771,10 @@ check("vide persistant : un deuxieme essai tente",
 
 # ---------- 13decies. Groq (cloud gratuit) ----------
 class _FakeRespGroq(object):
-    def __init__(self, statut, content=""):
+    def __init__(self, statut, content="", fin=""):
         self.status_code = statut
         self._c = content
+        self._fin = fin
         self.text = "erreur {}".format(statut)
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -781,7 +782,8 @@ class _FakeRespGroq(object):
             err.response = self
             raise err
     def json(self):
-        return {"choices": [{"message": {"content": self._c}}]}
+        return {"choices": [{"message": {"content": self._c},
+                             "finish_reason": self._fin}]}
 
 
 class FakeGroq(FakeRequests):
@@ -790,6 +792,8 @@ class FakeGroq(FakeRequests):
         super().__init__()
         self.payloads = []
         self.reponse = LONGUE
+        self.reps = []   # reponse par appel (consommee)
+        self.fins = []   # finish_reason par appel (consomme)
         self.statuts = [200]
         self.last_headers = ""
     def _statut(self):
@@ -801,9 +805,11 @@ class FakeGroq(FakeRequests):
         statut = self._statut()
         if statut >= 400:
             return _FakeRespGroq(statut)
-        if isinstance(self.reponse, Exception):
-            raise self.reponse
-        return _FakeRespGroq(200, self.reponse)
+        rep = self.reps.pop(0) if self.reps else self.reponse
+        fin = self.fins.pop(0) if self.fins else ""
+        if isinstance(rep, Exception):
+            raise rep
+        return _FakeRespGroq(200, rep, fin)
     def get(self, url, timeout=None, headers=None):
         self.calls.append("GET " + url)
         self.last_headers = str((headers or {}).get("Authorization"))
@@ -917,6 +923,79 @@ check("groq : le modele suivant est bien utilise",
       == chloe_mod.GROQ_MODELES_PREFERES[2])
 check("groq : jamais deux fois le meme modele rate",
       len(set(p.get("model") for p in fakeGC.payloads)) == 3)
+
+chloe_mod.requests = fake
+
+# ---------- 13decies-bis. Groq : modeles raisonneurs et reponses vides ----------
+# (a) gpt-oss : reasoning_effort "none" pour eviter que la reflexion
+# vide la reponse ; absent pour les modeles llama.
+fakeGR = FakeGroq()
+chloe_mod.requests = fakeGR
+brainGR = chloe_mod.ChloeBrain()
+brainGR.config["moteur"] = "groq"
+brainGR.config["groq_api_key"] = "gsk_r"
+brainGR.config["groq_model"] = "openai/gpt-oss-20b"
+tagR, repR = brainGR.ask("test raisonneur")
+check("groq gpt-oss : reasoning_effort none envoye",
+      fakeGR.payloads[0].get("reasoning_effort") == "none")
+fakeRL = FakeGroq()
+chloe_mod.requests = fakeRL
+brainRL = chloe_mod.ChloeBrain()
+brainRL.config["moteur"] = "groq"
+brainRL.config["groq_api_key"] = "gsk_r"
+brainRL.config["groq_model"] = "llama-3.1-8b-instant"
+brainRL.ask("test llama")
+check("groq llama : pas de reasoning_effort",
+      "reasoning_effort" not in fakeRL.payloads[0])
+
+# (b) reponse vide + finish_reason "length" -> relance avec
+# max_tokens double (1024).
+fakeGL = FakeGroq()
+fakeGL.reps = ["", LONGUE]
+fakeGL.fins = ["length", "stop"]
+chloe_mod.requests = fakeGL
+brainGL = chloe_mod.ChloeBrain()
+brainGL.config["moteur"] = "groq"
+brainGL.config["groq_api_key"] = "gsk_l"
+tagL, repL = brainGL.ask("longueur")
+check("groq length : 2 appels (relance max_tokens 1024)",
+      len(fakeGL.payloads) == 2
+      and fakeGL.payloads[1].get("max_tokens") == 1024
+      and "trop envie" in repL)
+
+# (c) vides persistants : 2e essai puis bascule auto vers le
+# modele suivant (un raisonneur ne rend jamais de texte).
+fakeGV2 = FakeGroq()
+fakeGV2.reps = ["", "", "", "", LONGUE]
+chloe_mod.requests = fakeGV2
+brainGV2 = chloe_mod.ChloeBrain()
+brainGV2.config["moteur"] = "groq"
+brainGV2.config["groq_api_key"] = "gsk_v2"
+brainGV2.config["groq_model"] = "llama-3.1-8b-instant"
+tagV, repV = brainGV2.ask("vides")
+check("groq vides : bascule auto vers le modele suivant",
+      "trop envie" in repV
+      and brainGV2.config["groq_model"]
+      == chloe_mod.GROQ_MODELES_PREFERES[2])
+check("groq vides : modele rate jamais utilise 3 fois",
+      len(fakeGV2.payloads) == 5
+      and len(set(p.get("model") for p in fakeGV2.payloads)) == 3)
+
+# (d) vide definitif : erreur claire (pas une boucle infinie).
+fakeGD = FakeGroq()
+fakeGD.reponse = ""
+chloe_mod.requests = fakeGD
+brainGD2 = chloe_mod.ChloeBrain()
+brainGD2.config["moteur"] = "groq"
+brainGD2.config["groq_api_key"] = "gsk_d"
+brainGD2.config["groq_model"] = ""
+try:
+    brainGD2.ask("vide definitif")
+    verD = False
+except Exception as e:
+    verD = "vide" in str(e) and len(fakeGD.payloads) == 8
+check("groq vide definitif : RuntimeError clair apres la chaine",
+      verD)
 
 chloe_mod.requests = fake
 

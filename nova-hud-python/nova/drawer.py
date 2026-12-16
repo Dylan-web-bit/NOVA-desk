@@ -1851,8 +1851,9 @@ class VoiceTab(QWidget):
             self._thinking = None
         self._chat_add(
             "NOVA",
-            "Chlo\u00e9 hors ligne ({}). Commandes locales actives \u2014 "
-            "lance Ollama depuis l'onglet \u00c9tag\u00e8re.".format(
+            "Chlo\u00e9 hors ligne ({}). Reessaie dans quelques "
+            "secondes ; si \u00e7a persiste, v\u00e9rifie ta cl\u00e9 API "
+            "Groq dans l'onglet \u00c9tag\u00e8re.".format(
                 message[:80]), "nova")
 
     def _on_chloe_done(self):
