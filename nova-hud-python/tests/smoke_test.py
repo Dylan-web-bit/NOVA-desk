@@ -1236,6 +1236,49 @@ check("rotation : tous refusent -> journal clair",
           chloe_mod._config_dir(), "diagnostic.log"),
           encoding="utf-8").read())
 
+# ---------- secours local leger (PC sans GPU) ----------
+class FakeDeuxModelesLG(FakeRequests):
+    """Groq refuse (tous les modeles) ; Ollama a un 4B ET un 3B
+    installes et repond LONGUE sur /api/chat."""
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        if "groq.com" in url:
+            return _FakeRespGroq(200, REFUS_CLOUD)
+        return _FakeResp(LONGUE)
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            return _FakeRespTags({"models": [
+                {"name": "hf.co/mradermacher/"
+                 "Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M"},
+                {"name": "hf.co/mradermacher/"
+                 "Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M"}]})
+        return _FakeRespTags({})
+
+
+fakeLG = FakeDeuxModelesLG()
+chloe_mod.requests = fakeLG
+brainLG = chloe_mod.ChloeBrain()
+brainLG.config["moteur"] = "groq"
+brainLG.config["groq_api_key"] = "gsk_lg"
+brainLG.config["model"] = ("hf.co/mradermacher/"
+                           "Qwen3-4B-Instruct-2507-abliterated-GGUF"
+                           ":Q4_K_M")
+tagLG, repLG = brainLG.ask("test du secours leger")
+check("secours leger : reponse locale OK",
+      "trop envie" in repLG and "je ne peux pas" not in repLG)
+check("secours leger : le 3B est prefere au 4B (CPU sans GPU)",
+      brainLG._modele_local_leger([
+          "hf.co/mradermacher/"
+          "Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M",
+          "hf.co/mradermacher/"
+          "Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M",
+      ]) == "hf.co/mradermacher/"
+      "Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M")
+check("secours leger : le modele principal 4B restaure apres",
+      brainLG.config["model"] == "hf.co/mradermacher/"
+      "Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M")
+
 chloe_mod.requests = fake
 
 # ---------- 13quinquies-decies. diagnostic anti-censure ----------

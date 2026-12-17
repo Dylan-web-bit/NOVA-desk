@@ -401,6 +401,8 @@ rapport est aussi sauvegarde dans
   local un peu plus long (chargement du modèle en RAM), ensuite
   c'est fluide.
 - **La mémoire ne garde JAMAIS un refus** : un refus enregistré réapparaissait dans le contexte comme une ancienne réponse de Chloé elle-même, et le modèle continuait de refuser en chaîne (même sur « coucou bb »). Les refus sont purgés de la mémoire au démarrage et jamais sauvegardés.
+- **PC sans carte NVIDIA ? Le secours passe par un modèle léger** : NOVA choisit toute seule le plus petit modèle non censuré installé (1B/3B) pour le secours (3-5x plus rapide que le 4B), puis remet ton modèle principal. Pour un secours encore plus rapide, télécharge une fois :
+  `ollama pull huihui_ai/gemma3-abliterated:1b`
 - **Seule condition** : Ollama **installé** + au moins un modèle
   (vérifie avec `ollama list`). Sinon, le refus du cloud s'affiche
   honnêtement (NOVA n'invente jamais de texte) et la bascule

@@ -87,6 +87,17 @@ PREFIXES_DM = ("$", "+", "=", "&", "!")
 # gratuite dans l'Etagere (console.groq.com/keys). Limites
 # gratuites variables ; si Groq echoue, NOVA retombe seule
 # sur Ollama local.
+# Modeles legers (1B/3B) pour le secours local : sur un PC
+# SANS carte NVIDIA, ils repondent 3 a 5 fois plus vite que le
+# 4B (le 4B reste le modele principal quand Ollama est le
+# moteur principal, ex. via "moteur": "ollama").
+MODELES_LEGERS = [
+    "huihui_ai/gemma3-abliterated:1b",
+    "qwen3:1.7b-abliterated",
+    "huihui_ai/gemma3-abliterated:3b",
+    "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M",
+]
+
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
 # Modeles preferes Groq, dans l'ordre (le premier vivant
@@ -1004,6 +1015,23 @@ class ChloeBrain(object):
         except Exception:
             return False
 
+    def _modele_local_leger(self, noms):
+        """Sur un PC sans GPU, un modele 1B/3B repond 3 a 5 fois
+        plus vite que le 4B. Retourne le modele leger installe
+        prefere, sinon le plus petit modele non cense installe,
+        sinon None (resoudre_modele prendra le relais)."""
+        for cand in MODELES_LEGERS:
+            base = cand.split(":")[0].lower()
+            for n in noms:
+                if n.lower().startswith(base):
+                    return n
+        petits = sorted(
+            (n for n in noms
+             if "abliterated" in n.lower()
+             or "uncensored" in n.lower()),
+            key=len)
+        return petits[0] if petits else None
+
     def _reponse_locale_si_refus(self, messages, voie="dm"):
         """Anti-censure, GROQ D'ABORD : (1) les AUTRES modeles Groq
         sont essayes avec le rappel anti-refus (llama refuse
@@ -1049,20 +1077,34 @@ class ChloeBrain(object):
                 voie, "bascule locale impossible : ollama absent "
                       "ou non demarrable", "")
             return None
+        noms = self._noms_modeles()
+        if not noms:
+            self._journal_diagnostic(
+                voie, "bascule locale impossible : aucun modele "
+                      "installe chez Ollama", "")
+            return None
+        # PC sans GPU : un modele leger (1B/3B) rend le secours
+        # 3 a 5 fois plus rapide. Le modele principal n'est pas
+        # change durablement (restaure apres l'appel).
+        avant = str(self.config.get("model") or "")
+        leger = self._modele_local_leger(noms)
+        if leger:
+            self.config["model"] = leger
+        elif not self.resoudre_modele(noms):
+            self._journal_diagnostic(
+                voie, "bascule locale impossible : aucun modele "
+                      "compatible chez Ollama", "")
+            self.config["model"] = avant
+            return None
         try:
-            # Garantit un modele local reellement installe avant
-            # l'appel (resout sinon vers un modele present).
-            if not self.resoudre_modele():
-                self._journal_diagnostic(
-                    voie, "bascule locale impossible : aucun modele "
-                          "installe chez Ollama", "")
-                return None
             return nettoyage_reponse(self._chat_brut(messages))
         except Exception as e:
             self._journal_diagnostic(
                 voie, "bascule locale en erreur : "
                 + str(e).replace("\n", " ")[:120], "")
             return None
+        finally:
+            self.config["model"] = avant
 
     def ask(self, text, mode="dm"):
         """Retourne (tag, reponse). Leve une exception si Ollama
