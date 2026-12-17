@@ -1005,16 +1005,39 @@ class ChloeBrain(object):
             return False
 
     def _reponse_locale_si_refus(self, messages, voie="dm"):
-        """Anti-censure : le modele cloud (gpt-oss, OpenAI, censure
-        cote serveur) refuse malgre les 3 essais anti-refus. Tente
-        alors le modele LOCAL abliterated (non censure) installe
-        dans Ollama. Retourne la reponse locale, ou None si le
-        moteur n'est pas Groq, si Ollama est absent / injoignable
-        / en erreur : JAMAIS de texte invente a la place. Chaque
-        echec de bascule est trace dans diagnostic.log avec la
-        raison exacte."""
+        """Anti-censure, GROQ D'ABORD : (1) les AUTRES modeles Groq
+        sont essayes avec le rappel anti-refus (llama refuse
+        souvent moins que gpt-oss), (2) seulement si TOUS les
+        modeles Groq refusent, bascule sur le modele LOCAL
+        abliterated (non censure) installe dans Ollama. Retourne
+        la reponse, ou None si rien ne repond : JAMAIS de texte
+        invente a la place. Chaque etape est tracee dans
+        diagnostic.log."""
         if self._moteur() != "groq":
             return None
+        # 1) Rotation des AUTRES modeles Groq : le refus de gpt-oss
+        # ne veut pas dire que llama refusera. Le modele qui
+        # repond devient le modele par defaut (memorise).
+        original = str(self.config.get("groq_model")
+                       or GROQ_MODELE_DEFAUT)
+        for modele in GROQ_MODELES_PREFERES:
+            if modele.lower() == original.lower():
+                continue
+            self.config["groq_model"] = modele
+            try:
+                rep = self._chat_groq_brut(messages)
+            except Exception:
+                continue
+            if rep and not est_refus(rep):
+                self._sauver_config()
+                self._journal_diagnostic(
+                    voie, "refus cloud -> modele groq suivant ("
+                    + modele + ")", rep)
+                return nettoyage_reponse(rep)
+        self.config["groq_model"] = original
+        self._journal_diagnostic(
+            voie, "refus cloud : tous les modeles groq refusent", "")
+        # 2) Bascule locale non censuree.
         joignable = self._ollama_joignable()
         if not joignable:
             # Ollama eteint (cas Groq uniquement, personne ne le

@@ -1198,6 +1198,46 @@ check("memoire : la bonne reponse reste en historique",
       any("trop envie" in str(m.get("content"))
           for m in brainAC6.history["dm"]))
 
+# ---------- rotation des modeles Groq sur refus ----------
+class FakeGroqRotation(FakeRequests):
+    """gpt-oss (1er modele de la chaine) refuse ; tout autre
+    modele Groq repond une vraie phrase."""
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        model = str((json or {}).get("model") or "")
+        if model == chloe_mod.GROQ_MODELES_PREFERES[0]:
+            return _FakeRespGroq(200, REFUS_CLOUD)
+        return _FakeRespGroq(200, LONGUE)
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            return _FakeRespTags({"models": []})
+        return _FakeRespTags({})
+
+
+fakeROT = FakeGroqRotation()
+chloe_mod.requests = fakeROT
+brainROT = chloe_mod.ChloeBrain()
+brainROT.config["moteur"] = "groq"
+brainROT.config["groq_api_key"] = "gsk_rot"
+brainROT.config["groq_model"] = chloe_mod.GROQ_MODELES_PREFERES[0]
+tagROT, repROT = brainROT.ask("demande refusée par gpt-oss")
+check("rotation : refus gpt-oss -> reponse d'un AUTRE modele groq",
+      "trop envie" in repROT and "je ne peux pas" not in repROT)
+check("rotation : le modele qui repond devient le defaut",
+      brainROT.config["groq_model"]
+      == chloe_mod.GROQ_MODELES_PREFERES[1])
+check("rotation : tout est journalise",
+      "modele groq suivant" in open(os.path.join(
+          chloe_mod._config_dir(), "diagnostic.log"),
+          encoding="utf-8").read())
+check("rotation : tous refusent -> journal clair",
+      "tous les modeles groq refusent" in open(os.path.join(
+          chloe_mod._config_dir(), "diagnostic.log"),
+          encoding="utf-8").read())
+
+chloe_mod.requests = fake
+
 # ---------- 13quinquies-decies. diagnostic anti-censure ----------
 class FakeDiagnostic(FakeRequests):
     """groq.com -> bonne reponse ; /api/tags -> 1 modele ;

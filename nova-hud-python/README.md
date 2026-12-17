@@ -387,6 +387,7 @@ rapport est aussi sauvegarde dans
   serveur** : quand ils répondent « je suis désolée, je ne peux
   pas répondre à cette demande », aucun prompt ne peut les faire
   changer d'avis à 100 %. Ce n'est PAS un bug de NOVA.
+- **Groq d'abord** : sur refus, NOVA essaie les AUTRES modèles Groq (llama refuse souvent moins que gpt-oss) et mémorise celui qui répond. Ce n'est que si TOUS les modèles du cloud refusent qu'elle bascule sur ton modèle local non censuré.
 - NOVA détecte désormais ce refus exact (avec ou sans
   accents, apostrophes typographiques « can’t » comprises,
   même en anglais) et
