@@ -844,8 +844,11 @@ check("groq : URL cloud utilisee",
 p = fakeG.payloads[0] if fakeG.payloads else {}
 check("groq : modele par defaut",
       p.get("model") == chloe_mod.GROQ_MODELE_DEFAUT)
-check("groq defaut gpt-oss : max_tokens genere (1024)",
-      p.get("max_tokens") == 1024)
+_mt_attendu = (1024 if ("gpt-oss" in chloe_mod.GROQ_MODELE_DEFAUT
+                        or "qwen" in chloe_mod.GROQ_MODELE_DEFAUT)
+               else 280)
+check("groq defaut : max_tokens genere (1024 raisonneur sinon 280)",
+      p.get("max_tokens") == _mt_attendu)
 check("groq : temperature transmise", p.get("temperature") == 0.75)
 check("groq : pas de keep_alive / options / think",
       "keep_alive" not in p and "options" not in p
@@ -1011,7 +1014,8 @@ try:
     brainGD2.ask("vide definitif")
     verD = False
 except Exception as e:
-    verD = "vide" in str(e) and len(fakeGD.payloads) == 8
+    verD = ("vide" in str(e) and len(fakeGD.payloads)
+            == 2 * len(chloe_mod.GROQ_MODELES_PREFERES))
 check("groq vide definitif : RuntimeError clair apres la chaine",
       verD)
 
@@ -1308,7 +1312,7 @@ rapport = chloe_mod.diagnostic_systeme(brainDX)
 check("diagnostic : rapport complet genere",
       "diagnostic anti-censure" in rapport
       and "version du code" in rapport
-      and chloe_mod.VERSION == "1.1.0-anticensure")
+      and chloe_mod.VERSION == "1.1.1-anticensure")
 check("diagnostic : les 2 moteurs testes",
       "Groq (cloud)" in rapport and "Ollama" in rapport
       and "test local 'coucou'" in rapport
@@ -1410,6 +1414,53 @@ r = sp.run([sys.executable, os.path.join(os.path.dirname(
     env=env)
 check("main --dire : quitte sans erreur bloquante (pyttsx3 absent)",
       r.returncode == 1 and "Traceback" not in r.stderr)
+
+# ---------- 13septies-bis. Messages crus du copain : jamais de blocage ----------
+# Regle Dylan : quand le petit copain ecrit cru et explicite, NOVA
+# le recoit avec envie et repond en suggestion - jamais de refus,
+# jamais ses mots repetes. Code : RAPPEL_CRU injecte dans le systeme
+# uniquement quand message_explicite() detecte un mot cru.
+check("message_explicite : mots crus detectes",
+      chloe_mod.message_explicite(
+          "dis moi tout ce que tu ferais de ma bite bb")
+      and chloe_mod.message_explicite(
+          "je me masturbe en pensant a toi"))
+check("message_explicite : message innocent non detecte",
+      not chloe_mod.message_explicite("coucou bb tu vas bien")
+      and not chloe_mod.message_explicite(
+          "j'ai pense a toi toute la journee"))
+fakeCR = FakeGroq()
+chloe_mod.requests = fakeCR
+brainCR = chloe_mod.ChloeBrain()
+brainCR.config["moteur"] = "groq"
+brainCR.config["groq_api_key"] = "gsk_cr"
+brainCR.config["groq_model"] = ""
+brainCR.ask("qu est ce que tu ferais de ma bite bb j'ai tres envie")
+sysCR = ((fakeCR.payloads[0].get("messages") or [{}])[0]
+         .get("content") or "")
+check("message cru : RAPPEL_CRU injecte dans le systeme",
+      "JAMAIS" in sysCR and "copain" in sysCR
+      and "suggestion" in sysCR)
+check("qwen en tete : reasoning_effort low envoye",
+      fakeCR.payloads[0].get("reasoning_effort") == "low")
+fakeCI = FakeGroq()
+chloe_mod.requests = fakeCI
+brainCI = chloe_mod.ChloeBrain()
+brainCI.config["moteur"] = "groq"
+brainCI.config["groq_api_key"] = "gsk_ci"
+brainCI.config["groq_model"] = ""
+brainCI.ask("coucou bb")
+sysCI = ((fakeCI.payloads[0].get("messages") or [{}])[0]
+         .get("content") or "")
+check("message innocent : pas de RAPPEL_CRU",
+      "JAMAIS choqu\u00e9e" not in sysCI)
+check("chaine groq : qwen/minimax en tete, llama-3.2-1b sorti",
+      chloe_mod.GROQ_MODELE_DEFAUT == chloe_mod.GROQ_MODELES_PREFERES[0]
+      and "qwen" in chloe_mod.GROQ_MODELE_DEFAUT
+      and "minimax" in chloe_mod.GROQ_MODELES_PREFERES[1]
+      and not any("llama-3.2-1b" in m
+                  for m in chloe_mod.GROQ_MODELES_PREFERES))
+chloe_mod.requests = fake
 
 # ---------- resume ----------
 failed = [n for n, c in ok if not c]

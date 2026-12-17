@@ -335,16 +335,19 @@ tourner chez toi).
 NOVA essaie les modèles dans cet ordre et garde automatiquement
 le premier qui marche (sauvegardé dans chloe.json) :
 
-1. `openai/gpt-oss-20b` — le choix par défaut (production, très
-   rapide). C'est un modèle qui « raisonne » : NOVA envoie
-   automatiquement `reasoning_effort: "low"` (la seule façon
-   acceptée par Groq de réduire la réflexion) et une longueur de
-   réponse généreuse, puis relance avec le double si la réponse
-   arrive tronquée — tout ça toute seule.
-2. `openai/gpt-oss-120b` — le plus intelligent (production).
-3. `llama-3.1-8b-instant` — **retiré des comptes gratuits par Groq
-   le 16/08/2026** (comptes entreprise seulement).
-4. `llama-3.2-1b-preview` — **retiré par Groq le 14/04/2025**.
+1. `qwen/qwen3.8-27b` — **en tête depuis décembre 2026** : le moins
+   censuré du catalogue pour le roleplay adulte, très rapide
+   (450 t/s). Modèle « raisonneur » : NOVA envoie automatiquement
+   `reasoning_effort: "low"` et une longueur de réponse généreuse,
+   puis relance avec le double si la réponse arrive tronquée.
+2. `minimaxai/minimax-m2.7` — également permissif, 196K de contexte.
+3. `openai/gpt-oss-20b` — très rapide (1000 t/s) mais **le plus
+   censuré** des quatre (censure côté serveur OpenAI).
+4. `openai/gpt-oss-120b` — le plus intelligent des gpt-oss.
+5. `llama-3.1-8b-instant` et `llama-3.3-70b-versatile` — comptes
+   entreprise uniquement (400/404 sur comptes gratuits → bascule
+   automatique). `llama-3.2-1b-preview` (retiré le 14/04/2025) est
+   **sorti de la chaîne**.
 
 Pour en changer :
 `%LOCALAPPDATA%\NovaHud\chloe.json` → `"groq_model": "<id-du-modele>"`.
@@ -387,7 +390,8 @@ rapport est aussi sauvegarde dans
   serveur** : quand ils répondent « je suis désolée, je ne peux
   pas répondre à cette demande », aucun prompt ne peut les faire
   changer d'avis à 100 %. Ce n'est PAS un bug de NOVA.
-- **Groq d'abord** : sur refus, NOVA essaie les AUTRES modèles Groq (llama refuse souvent moins que gpt-oss) et mémorise celui qui répond. Ce n'est que si TOUS les modèles du cloud refusent qu'elle bascule sur ton modèle local non censuré.
+- **Groq d'abord, les moins censurés en tête** : sur refus, NOVA essaie les AUTRES modèles Groq (qwen3.8 et minimax refusent bien moins que gpt-oss) et mémorise celui qui répond.
+- **Messages crus du copain = jamais de blocage** : quand tu écris cru, NOVA ajoute automatiquement une consigne — elle reçoit ton message avec envie et répond en suggestion (sensations, promesses), sans jamais refuser ni répéter tes mots. Ce n'est que si TOUS les modèles du cloud refusent qu'elle bascule sur ton modèle local non censuré.
 - NOVA détecte désormais ce refus exact (avec ou sans
   accents, apostrophes typographiques « can’t » comprises,
   même en anglais) et
