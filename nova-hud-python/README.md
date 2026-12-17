@@ -371,6 +371,18 @@ Pour en changer :
 
 ### Anti-censure automatique (nouveau)
 
+### Un refus persiste ? Lance le diagnostic (30 secondes)
+
+Lance `NOVA-Desk.exe --diagnostic` (double-clic ne suffit pas :
+ouvre PowerShell dans le dossier de l'exe, tape
+`./NOVA-Desk.exe --diagnostic` et Entree). Une fenetre affiche le
+rapport complet : version du code, cle Groq, ping, test 'coucou'
+sur le cloud, ollama.exe trouve ou pas, modeles installes, test
+local 'coucou'. **Copie tout (Ctrl+A, Ctrl+C) et envoie-le** :
+chaque ligne dit exactement quel maillon de la chaine bloque. Le
+rapport est aussi sauvegarde dans
+`%LOCALAPPDATA%\NovaHud\diagnostic_systeme.log`.
+
 - Les modèles cloud (**gpt-oss = OpenAI**) sont **censurés côté
   serveur** : quand ils répondent « je suis désolée, je ne peux
   pas répondre à cette demande », aucun prompt ne peut les faire

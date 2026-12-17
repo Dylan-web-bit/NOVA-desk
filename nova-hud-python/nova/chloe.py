@@ -42,6 +42,11 @@ from PySide6.QtCore import QThread, Signal
 # Discord a cote). NOVA n'a pas Discord : on utilise tous les
 # coeurs disponibles (plafonne a 8) -> reponses plus rapides.
 NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
+
+# Version du code, affichee par NOVA-Desk.exe --diagnostic :
+# permet de verifier que l'exe lance contient bien les
+# derniers correctifs anti-censure.
+VERSION = "1.1.0-anticensure"
 # num_predict : longueur MAXIMUM d'une reponse (elle s'arrete
 # toute seule en fin de phrase bien avant). 280 = valeur du BOT
 # d'origine (~8-10 phrases possibles). Pour l'ajuster sans toucher
@@ -1231,6 +1236,94 @@ class ChloeBrain(object):
             self.history["scenario"][-HISTORIQUE_MAX:]
         self._sauver_historique()
         return "PENNY", reponse
+
+
+# ------------------------------------------------------------
+# Diagnostic anti-censure (NOVA-Desk.exe --diagnostic)
+# ------------------------------------------------------------
+def diagnostic_systeme(brain=None):
+    """Verifie etape par etape la chaine anti-censure : cle Groq,
+    ping, test 'coucou' sur le cloud, ollama.exe trouve, serveur
+    joignable (demarrage silencieux si besoin), modeles installes,
+    test local 'coucou', refus restant en memoire. Retourne le
+    rapport texte (affiche + sauvegarde par main.py)."""
+    brain = brain or ChloeBrain()
+    lignes = ["=== NOVA DESK - diagnostic anti-censure ==="]
+    aj = lignes.append
+    aj("date : " + time.strftime("%Y-%m-%d %H:%M:%S"))
+    aj("version du code : " + VERSION)
+    aj("python : " + sys.version.split()[0])
+    aj("")
+    aj("--- configuration (chloe.json) ---")
+    cle = brain._groq_cle()
+    aj("cle Groq : " + ((cle[:6] + "...") if cle else "ABSENTE"))
+    aj("moteur ecrit : " + str(brain.config.get("moteur") or "(auto)"))
+    aj("moteur effectif : " + brain._moteur())
+    aj("groq_model : "
+       + str(brain.config.get("groq_model") or "(defaut)"))
+    aj("model local : " + str(brain.config.get("model") or "(vide)"))
+    aj("host : " + str(brain.config.get("host") or ""))
+    aj("")
+    aj("--- Groq (cloud) ---")
+    if not cle:
+        aj("PAS de cle -> pas de test possible")
+    else:
+        try:
+            ping_groq = brain.ping()
+            aj("ping : " + ("OK" if ping_groq
+                            else "ECHEC (cle invalide ou reseau)"))
+        except Exception as e:
+            aj("ping : ERREUR " + repr(e)[:100])
+        try:
+            rep = brain._chat_groq_brut(
+                [{"role": "user", "content": "coucou"}])
+            aj("test 'coucou' -> " + repr(rep)[:140])
+            aj("refus ? " + ("OUI" if est_refus(rep) else "non"))
+        except Exception as e:
+            aj("test 'coucou' : ERREUR " + repr(e)[:140])
+    aj("")
+    aj("--- Ollama (secours local non censure) ---")
+    exe = _trouver_ollama()
+    aj("ollama.exe : " + (exe or "INTROUVABLE (pas installe ?)"))
+    joignable = brain._ollama_joignable()
+    aj("serveur joignable : " + ("OUI" if joignable else "NON"))
+    if not joignable:
+        aj("tentative de demarrage silencieux (jusqu'a 10 s)...")
+        joignable = brain._demarrer_ollama()
+        aj("demarrage : " + ("OK" if joignable else "ECHEC"))
+    noms = brain._noms_modeles()
+    aj("modeles installes : "
+       + (", ".join(noms) if noms else "AUCUN"))
+    if noms:
+        avant = str(brain.config.get("model") or "")
+        if brain.resoudre_modele(noms):
+            apres = str(brain.config.get("model") or "")
+            aj("modele resolu : " + apres
+               + ("" if apres == avant
+                  else " (change depuis " + avant + ")"))
+            try:
+                rep = brain._chat_brut(
+                    [{"role": "user", "content": "coucou"}])
+                aj("test local 'coucou' -> " + repr(rep)[:140])
+                aj("refus local ? "
+                   + ("OUI" if est_refus(rep) else "non"))
+            except Exception as e:
+                aj("test local : ERREUR " + repr(e)[:160])
+        else:
+            aj("modele resolu : IMPOSSIBLE (aucun compatible)")
+    aj("")
+    n_refus = 0
+    for cle_h in ("dm", "scenario"):
+        for m in (brain.history.get(cle_h) or []):
+            if (str((m or {}).get("role")) == "assistant"
+                    and est_refus(
+                        str((m or {}).get("content") or ""))):
+                n_refus += 1
+    aj("refus encore en memoire : "
+       + str(n_refus) + " (purges au demarrage)")
+    aj("")
+    aj("fin du rapport - copie TOUT et envoie-le.")
+    return "\n".join(lignes)
 
 
 # ------------------------------------------------------------

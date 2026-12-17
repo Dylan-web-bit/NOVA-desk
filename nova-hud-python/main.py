@@ -58,6 +58,45 @@ def _mode_voix():
     sys.exit(0 if dire_texte(texte) else 1)
 
 
+def _mode_diagnostic():
+    """NOVA-Desk.exe --diagnostic : verifie la chaine anti-censure
+    (Groq + Ollama local) etape par etape, affiche le rapport dans
+    une fenetre (texte selectionnable a copier) et le sauvegarde
+    dans %LOCALAPPDATA%/NovaHud/diagnostic_systeme.log."""
+    if "--diagnostic" not in sys.argv:
+        return False
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from PySide6.QtCore import Qt
+    except ImportError:
+        print("PySide6 manquant. Installe : pip install -r requirements.txt")
+        sys.exit(1)
+    from nova.chloe import diagnostic_systeme
+    app = QApplication(sys.argv)
+    try:
+        rapport = diagnostic_systeme()
+    except Exception as e:
+        rapport = "ERREUR pendant le diagnostic : " + repr(e)
+    try:
+        dossier = os.path.join(
+            os.environ.get("LOCALAPPDATA")
+            or os.path.expanduser("~"), "NovaHud")
+        os.makedirs(dossier, exist_ok=True)
+        with open(os.path.join(dossier, "diagnostic_systeme.log"),
+                  "a", encoding="utf-8") as fh:
+            fh.write(rapport + "\n\n")
+    except OSError:
+        pass
+    box = QMessageBox()
+    box.setWindowTitle("NOVA - Diagnostic anti-censure")
+    box.setText("Selectionne tout le texte ci-dessous (Ctrl+A) "
+                "et copie-le (Ctrl+C), puis envoie-le :\n\n"
+                + rapport)
+    box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    box.exec()
+    sys.exit(0)
+
+
 def _icon_path():
     """assets/NOVA.ico, marche en dev comme dans le .exe PyInstaller."""
     base = getattr(sys, "_MEIPASS",
@@ -68,6 +107,8 @@ def _icon_path():
 def main():
     _crash_log()
     if _mode_voix():
+        return
+    if _mode_diagnostic():
         return
     try:
         from PySide6.QtWidgets import QApplication

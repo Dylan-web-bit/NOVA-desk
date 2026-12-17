@@ -1198,6 +1198,41 @@ check("memoire : la bonne reponse reste en historique",
       any("trop envie" in str(m.get("content"))
           for m in brainAC6.history["dm"]))
 
+# ---------- 13quinquies-decies. diagnostic anti-censure ----------
+class FakeDiagnostic(FakeRequests):
+    """groq.com -> bonne reponse ; /api/tags -> 1 modele ;
+    /api/chat -> bonne reponse locale."""
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        if "groq.com" in url:
+            return _FakeRespGroq(200, LONGUE)
+        return _FakeResp(LONGUE)
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            return _FakeRespTags({"models": [
+                {"name": "hf.co/mradermacher/"
+                 "Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M"}]})
+        return _FakeRespTags({})
+
+
+fakeDX = FakeDiagnostic()
+chloe_mod.requests = fakeDX
+brainDX = chloe_mod.ChloeBrain()
+brainDX.config["moteur"] = "groq"
+brainDX.config["groq_api_key"] = "gsk_dx"
+rapport = chloe_mod.diagnostic_systeme(brainDX)
+check("diagnostic : rapport complet genere",
+      "diagnostic anti-censure" in rapport
+      and "version du code" in rapport
+      and chloe_mod.VERSION == "1.1.0-anticensure")
+check("diagnostic : les 2 moteurs testes",
+      "Groq (cloud)" in rapport and "Ollama" in rapport
+      and "test local 'coucou'" in rapport
+      and "refus ? non" in rapport)
+chloe_mod.requests = fake
+
+
 
 brainAC3 = chloe_mod.ChloeBrain()
 brainAC3.config["moteur"] = "ollama"
@@ -1280,6 +1315,8 @@ spec = importlib.util.spec_from_file_location(
 m_main = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m_main)
 check("main : _mode_voix existe", callable(m_main._mode_voix))
+check("main : _mode_diagnostic existe",
+      callable(m_main._mode_diagnostic))
 check("main : _crash_log existe", callable(m_main._crash_log))
 
 import subprocess as sp
