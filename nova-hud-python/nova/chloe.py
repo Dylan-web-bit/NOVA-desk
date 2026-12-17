@@ -959,7 +959,7 @@ class ChloeBrain(object):
                              stderr=subprocess.DEVNULL, **kw)
         except Exception:
             return False
-        for _ in range(12):
+        for _ in range(20):
             time.sleep(0.5)
             if self._ollama_joignable():
                 return True
@@ -978,13 +978,15 @@ class ChloeBrain(object):
         except Exception:
             return False
 
-    def _reponse_locale_si_refus(self, messages):
+    def _reponse_locale_si_refus(self, messages, voie="dm"):
         """Anti-censure : le modele cloud (gpt-oss, OpenAI, censure
         cote serveur) refuse malgre les 3 essais anti-refus. Tente
         alors le modele LOCAL abliterated (non censure) installe
         dans Ollama. Retourne la reponse locale, ou None si le
         moteur n'est pas Groq, si Ollama est absent / injoignable
-        / en erreur : JAMAIS de texte invente a la place."""
+        / en erreur : JAMAIS de texte invente a la place. Chaque
+        echec de bascule est trace dans diagnostic.log avec la
+        raison exacte."""
         if self._moteur() != "groq":
             return None
         joignable = self._ollama_joignable()
@@ -994,13 +996,23 @@ class ChloeBrain(object):
             # bascule anti-censure marche toujours.
             joignable = self._demarrer_ollama()
         if not joignable:
+            self._journal_diagnostic(
+                voie, "bascule locale impossible : ollama absent "
+                      "ou non demarrable", "")
             return None
         try:
             # Garantit un modele local reellement installe avant
             # l'appel (resout sinon vers un modele present).
-            self.resoudre_modele()
+            if not self.resoudre_modele():
+                self._journal_diagnostic(
+                    voie, "bascule locale impossible : aucun modele "
+                          "installe chez Ollama", "")
+                return None
             return nettoyage_reponse(self._chat_brut(messages))
-        except Exception:
+        except Exception as e:
+            self._journal_diagnostic(
+                voie, "bascule locale en erreur : "
+                + str(e).replace("\n", " ")[:120], "")
             return None
 
     def ask(self, text, mode="dm"):
@@ -1074,7 +1086,8 @@ class ChloeBrain(object):
             # censure cote serveur, aucun code ne peut l'eviter).
             # Bascule automatique et silencieuse vers le modele
             # LOCAL non censure (abliterated) installe dans Ollama.
-            locale = self._reponse_locale_si_refus(messages)
+            locale = self._reponse_locale_si_refus(messages,
+                                                   "dm")
             if locale:
                 self._journal_diagnostic(
                     "dm", "refus cloud -> reponse locale non censuree",
@@ -1155,7 +1168,8 @@ class ChloeBrain(object):
                                      reponse)
             # Anti-censure : bascule automatique vers le modele
             # LOCAL non censure (abliterated) si Ollama est la.
-            locale = self._reponse_locale_si_refus(messages)
+            locale = self._reponse_locale_si_refus(messages,
+                                                   "scenario")
             if locale:
                 self._journal_diagnostic(
                     "scenario",

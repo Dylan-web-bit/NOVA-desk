@@ -1092,7 +1092,7 @@ class FakeDoubleRoute(FakeRequests):
         self.calls.append("GET " + url)
         if "/api/tags" in url:
             return _FakeRespTags({"models": [
-                {"name": "Qwen3-4B-Instruct-2507-abliterated:Q4_K_M"}]})
+                {"name": "hf.co/mradermacher/Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M"}]})
         return _FakeResp("", status=200)
 
 
@@ -1138,6 +1138,42 @@ tagAC2, repAC2 = brainAC2.ask("essai sans ollama")
 check("anti-censure sans Ollama : refus affiche honnetement "
       "(jamais de repli)",
       "je ne peux pas" in repAC2 and "ma co a coup" not in repAC2)
+journalAC2 = open(os.path.join(chloe_mod._config_dir(),
+                               "diagnostic.log"),
+                  encoding="utf-8").read()
+check("anti-censure sans Ollama : echec de bascule journalise",
+      "bascule locale impossible" in journalAC2)
+
+
+class FakeLocalErreur(FakeRequests):
+    """Groq refuse ; Ollama vivant mais /api/chat plante."""
+    def post(self, url, json=None, timeout=None, headers=None):
+        self.calls.append(url)
+        if "groq.com" in url:
+            return _FakeRespGroq(200, REFUS_CLOUD)
+        raise ConnectionError("plantage local")
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append("GET " + url)
+        if "/api/tags" in url:
+            return _FakeRespTags({"models": [
+                {"name": "hf.co/mradermacher/Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M"}]})
+        return _FakeResp("", status=200)
+
+
+fakeAC5 = FakeLocalErreur()
+chloe_mod.requests = fakeAC5
+brainAC5 = chloe_mod.ChloeBrain()
+brainAC5.config["moteur"] = "groq"
+brainAC5.config["groq_api_key"] = "gsk_ac5"
+tagAC5, repAC5 = brainAC5.ask("demande qui plante en local")
+check("anti-censure : erreur locale -> refus affiche honnetement",
+      "je ne peux pas" in repAC5 and "ma co a coup" not in repAC5)
+journalAC5 = open(os.path.join(chloe_mod._config_dir(),
+                               "diagnostic.log"),
+                  encoding="utf-8").read()
+check("anti-censure : erreur locale journalisee avec la raison",
+      "bascule locale en erreur" in journalAC5)
+
 
 brainAC3 = chloe_mod.ChloeBrain()
 brainAC3.config["moteur"] = "ollama"
@@ -1159,7 +1195,7 @@ class FakeOllamaEtteint(FakeDoubleRoute):
             if not self.ollama_lance:
                 raise ConnectionError("ollama eteint")
             return _FakeRespTags({"models": [
-                {"name": "Qwen3-4B-Instruct-2507-abliterated:Q4_K_M"}]})
+                {"name": "hf.co/mradermacher/Qwen3-4B-Instruct-2507-abliterated-GGUF:Q4_K_M"}]})
         return _FakeResp("", status=200)
 
 
