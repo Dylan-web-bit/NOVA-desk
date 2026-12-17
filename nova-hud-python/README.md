@@ -387,6 +387,7 @@ Pour en changer :
   tes modèles du disque E:) au moment du refus. Premier appel
   local un peu plus long (chargement du modèle en RAM), ensuite
   c'est fluide.
+- **La mémoire ne garde JAMAIS un refus** : un refus enregistré réapparaissait dans le contexte comme une ancienne réponse de Chloé elle-même, et le modèle continuait de refuser en chaîne (même sur « coucou bb »). Les refus sont purgés de la mémoire au démarrage et jamais sauvegardés.
 - **Seule condition** : Ollama **installé** + au moins un modèle
   (vérifie avec `ollama list`). Sinon, le refus du cloud s'affiche
   honnêtement (NOVA n'invente jamais de texte) et la bascule
