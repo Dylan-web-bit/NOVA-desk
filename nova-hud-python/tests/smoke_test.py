@@ -1174,6 +1174,30 @@ journalAC5 = open(os.path.join(chloe_mod._config_dir(),
 check("anti-censure : erreur locale journalisee avec la raison",
       "bascule locale en erreur" in journalAC5)
 
+# memoire empoisonnee : les refus enregistres faisaient refuser le
+# modele en chaine, meme sur 'coucou bb' -> purge + jamais sauvegarde
+check("memoire : le refus de coucou bb n'est jamais enregistre",
+      not any("je ne peux pas" in str(m.get("content"))
+              for m in brainAC2.history["dm"]
+              if str(m.get("role")) == "assistant"))
+brainAC6 = chloe_mod.ChloeBrain()
+brainAC6.history["dm"] = [
+    {"role": "user", "content": "coucou bb"},
+    {"role": "assistant",
+     "content": "i\u2019m sorry, but i can\u2019t comply with that"},
+    {"role": "user", "content": "re coucou bb tu vas bien"},
+    {"role": "assistant", "content": LONGUE},
+]
+brainAC6._purger_refus_historique()
+check("memoire : anciens refus purges au demarrage, le reste garde",
+      not any("sorry" in str(m.get("content"))
+              for m in brainAC6.history["dm"])
+      and any("re coucou" in str(m.get("content"))
+              for m in brainAC6.history["dm"]))
+check("memoire : la bonne reponse reste en historique",
+      any("trop envie" in str(m.get("content"))
+          for m in brainAC6.history["dm"]))
+
 
 brainAC3 = chloe_mod.ChloeBrain()
 brainAC3.config["moteur"] = "ollama"

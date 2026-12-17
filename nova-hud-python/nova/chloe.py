@@ -495,6 +495,9 @@ class ChloeBrain(object):
         self.personas = self._charger(_personas_path(), {})
         self.history = {"dm": [], "scenario": []}
         self._charger_historique()
+        # Un ancien refus laisse en memoire referait refuser le
+        # modele a chaque tour (meme sur 'coucou bb').
+        self._purger_refus_historique()
 
     @staticmethod
     def _charger(path, defaut):
@@ -658,6 +661,24 @@ class ChloeBrain(object):
                 json.dump(self.history, fh, ensure_ascii=False)
         except OSError:
             pass
+
+    def _purger_refus_historique(self):
+        """Retire de l'historique les anciennes reponses de refus :
+        enregistrees, elles apparaissent comme les PROPRES reponses
+        passees de Chloe dans le contexte -> le modele continue de
+        refuser en chaine, meme sur 'coucou bb'."""
+        purifie = False
+        for cle in ("dm", "scenario"):
+            msgs = self.history.get(cle) or []
+            propres = [m for m in msgs
+                       if not (str((m or {}).get("role")) == "assistant"
+                               and est_refus(
+                                   str((m or {}).get("content") or "")))]
+            if len(propres) != len(msgs):
+                self.history[cle] = propres[-HISTORIQUE_MAX:]
+                purifie = True
+        if purifie:
+            self._sauver_historique()
 
     def reset_history(self):
         self.history = {"dm": [], "scenario": []}
@@ -1102,7 +1123,11 @@ class ChloeBrain(object):
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
         self.history["dm"].append({"role": "user", "content": contenu})
-        self.history["dm"].append({"role": "assistant", "content": reponse})
+        # Un refus n'est JAMAIS memorise : il reviendrait comme sa
+        # propre reponse et referait refuser le modele ensuite.
+        if not est_refus(reponse):
+            self.history["dm"].append(
+                {"role": "assistant", "content": reponse})
         self.history["dm"] = self.history["dm"][-HISTORIQUE_MAX:]
         self._sauver_historique()
         return "CHLO\u00c9", reponse
@@ -1198,8 +1223,10 @@ class ChloeBrain(object):
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
         self.history["scenario"].append({"role": "user", "content": text})
-        self.history["scenario"].append(
-            {"role": "assistant", "content": reponse})
+        # Un refus n'est JAMAIS memorise (voir bloc DM).
+        if not est_refus(reponse):
+            self.history["scenario"].append(
+                {"role": "assistant", "content": reponse})
         self.history["scenario"] = \
             self.history["scenario"][-HISTORIQUE_MAX:]
         self._sauver_historique()
