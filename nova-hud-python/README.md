@@ -70,8 +70,9 @@ Si PowerShell bloque l'activation du venv :
    **Ouvrir** et **Supprimer la sélection** en bas pour agir sur les
    fichiers cochés (le × retire un fichier isolé). Et en bas le bloc
    **MOTEUR IA (Chloé & Penny)** :
-   - **CLÉ API GROQ** : colle ta clé gratuite (console.groq.com/keys),
-     c'est le SEUL réglage nécessaire — **Groq connecté** en vert.
+   - **Fournisseur IA** : choisis Groq ou OpenRouter.
+     Groq demande une clé API ; OpenRouter demande une clé et
+     l'identifiant exact d'un modèle du catalogue.
    - **Importer BOT.py...** : choisis ton fichier `BOT.py` et les personas
      de **Chloé (DM)** et **Penny (Scénario)** sont importés tout seuls
      (plus besoin de commande `importer_chloe.py`).
@@ -313,23 +314,22 @@ Pour forcer un emplacement précis (autre nom de dossier), ajoute dans
 Ce chemin est prioritaire sur la détection automatique.
 
 
-## Groq : moteur cloud gratuit (le plus rapide, a la place d'Ollama)
+## Moteurs cloud : Groq ou OpenRouter
 
 Tu peux Brancher Chloé et Penny sur **Groq** (groq.com) : un cloud
 **gratuit** avec une clé API, spécialisé dans la vitesse (réponses en
 1 à 2 secondes, même sans bon PC, rien à télécharger, rien à faire
 tourner chez toi).
 
-### Mise en route (5 minutes)
+### Groq : mise en route (5 minutes)
 
 1. Crée un compte gratuit sur **console.groq.com**.
 2. Dans **API Keys** → **Create API Key** → copie la clé
    (elle commence par `gsk_...`).
 3. Dans NOVA, onglet **Étagère** → champ **CLÉ API GROQ** :
    colle la clé. C'est tout — le statut passe au vert
-   (**Groq connecté**) quand Groq accepte la clé. L'interface
-   ne contient PLUS rien d'Ollama : pas de serveur à lancer,
-   pas de modèle à télécharger.
+   (**Groq connecté**) quand Groq accepte la clé. Groq ne demande
+   pas d'installer ou de lancer Ollama.
 
 NOVA essaie les modèles dans cet ordre et garde automatiquement
 le premier qui marche (sauvegardé dans chloe.json) :
@@ -352,8 +352,8 @@ Pour en changer :
 
 - **Gratuit mais limité** : quotas par minute et par jour qui
   dépendent du modèle et de la charge (ils changent régulièrement).
-  En cas de limite atteinte (erreur 429), NOVA l'affiche clairement :
-  réessaie quelques minutes plus tard ou repasse en Ollama.
+  En cas de limite atteinte (erreur 429), NOVA affiche le quota et
+  demande de réessayer ou de sélectionner l'autre fournisseur cloud.
 - **Censuré** : contrairement au modèle *abliterated* installé chez
   Ollama, les modèles de Groq sont les versions officielles. Le
   système anti-refus de NOVA (rappels + réécriture automatique)
@@ -361,17 +361,31 @@ Pour en changer :
   à 100 % comme en local.
 - **Tes messages partent sur leurs serveurs** (c'est un cloud) :
   si tu veux que tout reste sur ton PC, garde Ollama.
-- **Internet requis** ; hors connexion, NOVA retombe toute seule
-  sur Ollama local puis sur le mode hors ligne.
+- **Internet requis** ; en cas de déconnexion réseau, NOVA affiche
+  l'erreur. Le repli Ollama est tenté pour les limites `429`.
 
-**Groq UNIQUEMENT dans l'interface** : les boutons Ollama
-(Lancer Ollama, Télécharger le modèle, menu de choix du moteur)
-ont été retirés de l'Étagère — plus rien à installer, à lancer
-ou à télécharger. Si Groq retire un modèle (comme le 1B), NOVA
-bascule automatiquement sur le suivant et le mémorise.
-(Utilisateur avancé : le moteur local Ollama existe toujours en
-secours dans le code — pour le réactiver, mets
-`"moteur": "ollama"` dans `%LOCALAPPDATA%\NovaHud\chloe.json`.)
+Les fournisseurs Groq et OpenRouter sont sélectionnables dans
+l'Étagère. Si Groq retire un modèle (comme le 1B), NOVA
+bascule automatiquement sur le suivant et le mémorise. Ollama
+n'est pas proposé ni requis dans cette version. Les API cloud
+peuvent filtrer les demandes, changer leurs règles ou limiter le débit ;
+NOVA ne peut pas garantir zéro refus.
+
+### OpenRouter : choisir un autre modèle cloud
+
+Dans **Étagère**, choisis **OpenRouter**, colle ta clé créée sur
+[openrouter.ai/keys](https://openrouter.ai/keys), puis renseigne
+l'identifiant exact du modèle affiché dans le catalogue OpenRouter.
+Les modèles de la famille **Dolphin** sont une piste pour le jeu de
+rôle, mais leur disponibilité, leur vitesse et leurs règles dépendent
+du modèle et de son fournisseur. NOVA ne fixe pas de modèle par défaut
+afin d'éviter un identifiant périmé.
+
+OpenRouter et les fournisseurs qui hébergent les modèles gardent leurs
+propres filtres, limites, prix et conditions d'utilisation : aucun
+modèle cloud ne garantit zéro refus. Les messages sont envoyés à ces
+services. En cas de limite `429`, NOVA affiche l'erreur sans tenter
+Ollama ni simuler une réponse.
 
 Sur la censure : les modèles Groq sont les versions officielles
 (de Meta / OpenAI). Tout le système anti-refus de NOVA (détection,
@@ -403,7 +417,7 @@ nova-hud-python/
     │                        bord haut, ouverture au survol/clic, animation
     │                        240 ms, repli 0,1 s, Ctrl+Espace global, épingler
     ├── theme.py           → palette + QSS (Desktop Island)
-    ├── chloe.py           → cerveau Chloé/Penny (Groq cloud, secours Ollama local)
+    ├── chloe.py           → cerveau Chloé/Penny (Ollama, Groq ou OpenRouter)
     ├── eyes_widget.py     → logo 2 points bleus du header (anciens yeux)
     ├── voice.py           → dictée fr-FR, niveau micro, onde sonore
     ├── drawer.py          → header, 5 onglets, chat à bulles, courbe budget,

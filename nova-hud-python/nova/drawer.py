@@ -15,7 +15,7 @@
 #   courbe interactive : clic gauche = point, clic droit x2
 #   = comparaison ; tendance >= -> En hausse
 # - Etagere : grille 3 colonnes, drag & drop, Vider,
-#   + moteur IA Groq (cle API, statut en direct)
+#   + moteurs IA Groq / OpenRouter (clés API)
 # - NOVA : interface epuree (boutons DM / Scénario, bulles,
 #   saisie) ; reponse ecrite uniquement (la voix TTS a ete
 #   retiree a la demande de l'utilisateur), commandes PC
@@ -32,7 +32,7 @@ from PySide6.QtCore import QThread, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QLinearGradient, QPainter,
                            QPainterPath, QPen)
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel,
+                               QComboBox, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout,
                                QWidget)
@@ -1149,8 +1149,7 @@ class BudgetTab(QWidget):
 # ONGLET 5 : ETAGERE A FICHIERS
 # ============================================================
 class OllamaCheckWorker(QThread):
-    """Verifie en fond que le serveur Ollama tourne et que le
-    modele de Chloé / Penny est bien présent (GET /api/tags)."""
+    """Vérifie le fournisseur cloud ou la disponibilité d'Ollama."""
     checked = Signal(bool, str, bool)   # (en marche, message, modele pret)
 
     def __init__(self, brain, parent=None):
@@ -1159,10 +1158,13 @@ class OllamaCheckWorker(QThread):
         self.corrected = False
 
     def run(self):
-        from nova.chloe import requests, GROQ_MODELS_URL
-        if (str(self._brain.config.get("moteur") or "")
-                .strip().lower() == "groq"):
-            self._verifier_groq(requests, GROQ_MODELS_URL)
+        from nova.chloe import (requests, GROQ_MODELS_URL,
+                                OPENROUTER_MODELS_URL)
+        moteur = self._brain._moteur_config()
+        if moteur in ("groq", "openrouter"):
+            url = (GROQ_MODELS_URL if moteur == "groq"
+                   else OPENROUTER_MODELS_URL)
+            self._verifier_cloud(requests, url, moteur)
             return
         host = str(self._brain.config.get("host") or "").rstrip("/")
         modele = str(self._brain.config.get("model") or "")
@@ -1216,14 +1218,15 @@ class OllamaCheckWorker(QThread):
             self.checked.emit(True, msg, False)
 
 
-    def _verifier_groq(self, requests, url):
-        """Statut du moteur Groq : cle presente ? acceptee ?"""
-        cle = str(self._brain.config.get("groq_api_key")
-                  or "").strip()
+    def _verifier_cloud(self, requests, url, moteur):
+        """Vérifie la clé API du fournisseur cloud sélectionné."""
+        nom = "Groq" if moteur == "groq" else "OpenRouter"
+        cle_config = ("groq_api_key" if moteur == "groq"
+                      else "openrouter_api_key")
+        cle = str(self._brain.config.get(cle_config) or "").strip()
         if not cle:
             self.checked.emit(
-                False, "Groq : colle ta cl\u00e9 API gratuite "
-                       "(console.groq.com/keys)", False)
+                False, "{} : colle ta cl\u00e9 API".format(nom), False)
             return
         try:
             r = requests.get(url, timeout=4,
@@ -1232,20 +1235,19 @@ class OllamaCheckWorker(QThread):
             statut = r.status_code
         except Exception:
             self.checked.emit(False,
-                              "Groq injoignable (internet ?)",
+                              "{} injoignable (internet ?)".format(nom),
                               False)
             return
         if statut == 200:
             self.checked.emit(True,
-                              "Groq connect\u00e9 (cloud, r\u00e9ponse "
-                              "rapide)", True)
+                              "{} connect\u00e9 (cloud)".format(nom), True)
         elif statut == 401:
             self.checked.emit(False,
-                              "Groq : cl\u00e9 refus\u00e9e (401) - "
-                              "recolle-la", False)
+                              "{} : cl\u00e9 refus\u00e9e (401)".format(nom),
+                              False)
         else:
             self.checked.emit(
-                False, "Groq : erreur {}".format(statut), False)
+                False, "{} : erreur {}".format(nom, statut), False)
 
 
 class ShelfTab(QWidget):
@@ -1284,7 +1286,7 @@ class ShelfTab(QWidget):
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.scroll.setFixedHeight(118)
+        self.scroll.setFixedHeight(92)
         self.grid_host = QWidget()
         self.grid = QGridLayout(self.grid_host)
         self.grid.setContentsMargins(0, 2, 0, 2)
@@ -1337,28 +1339,52 @@ class ShelfTab(QWidget):
         chloe_row.addWidget(self.btn_import)
         zlay.addLayout(chloe_row)
 
-        moteur_row = QHBoxLayout()
-        moteur_row.setSpacing(6)
-        ml = QLabel("CL\u00c9 API GROQ")
-        ml.setObjectName("CardLabel")
-        moteur_row.addWidget(ml)
+        provider_row = QHBoxLayout()
+        provider_row.setSpacing(6)
+        provider_label = QLabel("FOURNISSEUR IA")
+        provider_label.setObjectName("CardLabel")
+        provider_row.addWidget(provider_label)
+        self.ai_provider_combo = QComboBox()
+        self.ai_provider_combo.addItem("Groq", "groq")
+        self.ai_provider_combo.addItem("OpenRouter", "openrouter")
+        self.ai_provider_combo.setFixedWidth(104)
+        provider_row.addWidget(self.ai_provider_combo)
+        self.api_key_label = QLabel("CL\u00c9 API")
+        self.api_key_label.setObjectName("CardLabel")
+        provider_row.addWidget(self.api_key_label)
         self.groq_key_edit = QLineEdit()
         self.groq_key_edit.setEchoMode(QLineEdit.Password)
         self.groq_key_edit.setPlaceholderText(
             "colle ta cl\u00e9 ici (gsk_...)")
         self.groq_key_edit.setToolTip(
-            "Gratuite sur console.groq.com/keys \u2014 colle-la ici, "
-            "c'est le SEUL r\u00e9glage n\u00e9cessaire (rien à "
-            "installer sur ton PC)")
-        moteur_row.addWidget(self.groq_key_edit, 1)
-        zlay.addLayout(moteur_row)
+            "Clé API du fournisseur sélectionné")
+        provider_row.addWidget(self.groq_key_edit, 1)
+        zlay.addLayout(provider_row)
+
+        modele_row = QHBoxLayout()
+        modele_row.setSpacing(6)
+        self.openrouter_model_label = QLabel("MODÈLE OPENROUTER")
+        self.openrouter_model_label.setObjectName("CardLabel")
+        modele_row.addWidget(self.openrouter_model_label)
+        self.openrouter_model_edit = QLineEdit()
+        self.openrouter_model_edit.setPlaceholderText(
+            "identifiant exact du catalogue (fournisseur/modèle)")
+        self.openrouter_model_edit.setToolTip(
+            "Copie l'identifiant du modèle depuis le catalogue OpenRouter")
+        modele_row.addWidget(self.openrouter_model_edit, 1)
+        zlay.addLayout(modele_row)
 
         self._ollama_worker = None
+        self._ollama_refresh_pending = False
         self._warm_worker = None
         self._warm_lance = False
         self._brain = ChloeBrain()
         self._moteur_charger()
+        self.ai_provider_combo.currentIndexChanged.connect(
+            self._moteur_selectionner)
         self.groq_key_edit.editingFinished.connect(
+            self._moteur_sauver)
+        self.openrouter_model_edit.editingFinished.connect(
             self._moteur_sauver)
         QTimer.singleShot(800, self._ollama_verifier)
 
@@ -1444,6 +1470,7 @@ class ShelfTab(QWidget):
     # ---------------- raccourci Ollama ----------------
     def _ollama_verifier(self):
         if self._ollama_worker is not None:
+            self._ollama_refresh_pending = True
             return
         self._ollama_worker = OllamaCheckWorker(ChloeBrain(), self)
         self._ollama_worker.checked.connect(self._on_ollama_checked)
@@ -1452,13 +1479,48 @@ class ShelfTab(QWidget):
 
     # ---------------- moteur IA (Ollama / Groq) ----------------
     def _moteur_charger(self):
-        """Affiche la cle enregistree (masquee) dans le champ."""
-        self.groq_key_edit.setText(
-            str(self._brain.config.get("groq_api_key") or ""))
+        """Charge les réglages du fournisseur sélectionné."""
+        moteur = self._brain._moteur_config()
+        index = self.ai_provider_combo.findData(moteur)
+        if index >= 0:
+            self.ai_provider_combo.setCurrentIndex(index)
+        if moteur == "groq":
+            self.api_key_label.setText("CLÉ API GROQ")
+            self.groq_key_edit.setPlaceholderText("colle ta clé (gsk_...)")
+            self.groq_key_edit.setText(
+                str(self._brain.config.get("groq_api_key") or ""))
+        elif moteur == "openrouter":
+            self.api_key_label.setText("CLÉ API OPENROUTER")
+            self.groq_key_edit.setPlaceholderText("colle ta clé OpenRouter")
+            self.groq_key_edit.setText(
+                str(self._brain.config.get("openrouter_api_key") or ""))
+        else:
+            self.groq_key_edit.clear()
+        self.api_key_label.setVisible(moteur != "ollama")
+        self.groq_key_edit.setVisible(moteur != "ollama")
+        self.openrouter_model_label.setVisible(moteur == "openrouter")
+        self.openrouter_model_edit.setVisible(moteur == "openrouter")
+        self.openrouter_model_edit.setText(
+            str(self._brain.config.get("openrouter_model") or ""))
+
+    def _moteur_selectionner(self, *_):
+        moteur = self.ai_provider_combo.currentData()
+        if moteur:
+            self._brain.config["moteur"] = str(moteur)
+        self._moteur_charger()
+        self._moteur_sauver()
 
     def _moteur_sauver(self):
-        self._brain.config["groq_api_key"] = \
-            self.groq_key_edit.text().strip()
+        moteur = str(self.ai_provider_combo.currentData() or "ollama")
+        self._brain.config["moteur"] = moteur
+        if moteur == "groq":
+            self._brain.config["groq_api_key"] = \
+                self.groq_key_edit.text().strip()
+        elif moteur == "openrouter":
+            self._brain.config["openrouter_api_key"] = \
+                self.groq_key_edit.text().strip()
+            self._brain.config["openrouter_model"] = \
+                self.openrouter_model_edit.text().strip()
         self._brain._sauver_config()
         self.chloe_config_changed.emit()
         self._refresh_chloe_state()
@@ -1466,19 +1528,25 @@ class ShelfTab(QWidget):
 
     def _refresh_chloe_state(self):
         if self._brain.disponible:
-            if self._brain._moteur() == "groq":
+            if self._brain._moteur() in ("groq", "openrouter"):
                 self.chloe_state_lbl.setText(
-                    "Chlo\u00e9 : pr\u00eate (Groq cloud)")
+                    "Chlo\u00e9 : pr\u00eate ({} cloud)".format(
+                        self._brain._moteur().capitalize()))
             else:
                 self.chloe_state_lbl.setText(
                     "Chlo\u00e9 : pr\u00eate")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#38E8B0; font-size:10px;")
-        elif (self._brain._moteur_config() == "groq"
+        elif (self._brain._moteur_config() in ("groq", "openrouter")
               and self._brain.personas.get("dm_prompt")):
-            self.chloe_state_lbl.setText(
-                "Chlo\u00e9 : colle ta cl\u00e9 API Groq gratuite "
-                "(console.groq.com/keys)")
+            if self._brain._moteur_config() == "openrouter":
+                if not self._brain._openrouter_cle():
+                    statut = "OpenRouter : colle ta clé API"
+                else:
+                    statut = "OpenRouter : renseigne l'identifiant modèle"
+            else:
+                statut = "Groq : colle ta clé API"
+            self.chloe_state_lbl.setText("Chloé : " + statut)
             self.chloe_state_lbl.setStyleSheet(
                 "color:#FF6B2B; font-size:10px;")
         elif not (self._brain.personas.get("dm_prompt")):
@@ -1489,8 +1557,7 @@ class ShelfTab(QWidget):
                 "color:#FF6B2B; font-size:10px;")
         else:
             self.chloe_state_lbl.setText(
-                "Chlo\u00e9 : cl\u00e9 API Groq manquante \u2014 colle-la "
-                "dans le champ CL\u00c9 API GROQ")
+                "Chlo\u00e9 : mod\u00e8le Ollama manquant ou indisponible")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#FF6B2B; font-size:10px;")
 
@@ -1552,6 +1619,9 @@ class ShelfTab(QWidget):
         if self._ollama_worker is not None:
             self._ollama_worker.deleteLater()
             self._ollama_worker = None
+        if self._ollama_refresh_pending:
+            self._ollama_refresh_pending = False
+            QTimer.singleShot(0, self._ollama_verifier)
 
     def _on_warm_done(self):
         if self._warm_worker is not None:

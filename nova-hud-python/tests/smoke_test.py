@@ -77,10 +77,13 @@ check("conversion EUR -> Ar", abs(TO_AR["EUR"] - 5050.0) < 1e-9)
 # ---------- 4. etagere ----------
 st = d.shelf_tab
 for attr in ("drop_zone", "open_sel_btn", "del_sel_btn", "ollama_status",
-             "groq_key_edit", "chloe_state_lbl", "btn_import"):
+             "groq_key_edit", "ai_provider_combo",
+             "openrouter_model_edit", "chloe_state_lbl", "btn_import"):
     check("etagere : {}".format(attr), hasattr(st, attr))
 check("etagere : plus aucun bouton Ollama",
       not hasattr(st, "ollama_btn") and not hasattr(st, "btn_pull"))
+check("etagere : aucun fournisseur Ollama",
+      st.ai_provider_combo.findData("ollama") == -1)
 st._add_path("/tmp/f1.txt")
 st._add_path("/tmp/f2.txt")
 check("etagere : 2 fichiers ajoutes", len(st._files) == 2)
@@ -825,6 +828,20 @@ class FakeGroq(FakeRequests):
         return _FakeRespGroq(self._statut())
 
 
+class FakeGroq429(FakeGroq):
+    """Groq répond par une limite de quota."""
+    def __init__(self):
+        super().__init__()
+        self.statuts = [429]
+
+
+class FakeOpenRouter429(FakeGroq):
+    """OpenRouter répond par une limite de quota."""
+    def __init__(self):
+        super().__init__()
+        self.statuts = [429]
+
+
 fakeG = FakeGroq()
 chloe_mod.requests = fakeG
 brainG = chloe_mod.ChloeBrain()
@@ -849,15 +866,71 @@ check("groq : header Authorization",
       fakeG.last_headers == "Bearer gsk_test_123")
 check("groq : ping OK", brainG.ping() is True)
 
+fake429 = FakeGroq429()
+chloe_mod.requests = fake429
+brain429 = chloe_mod.ChloeBrain()
+brain429.personas = {"dm_prompt": "persona de test"}
+brain429.config["moteur"] = "groq"
+brain429.config["groq_api_key"] = "gsk_429"
+brain429.reset_history()
+try:
+    brain429.ask("test limite Groq")
+    groq429_erreur = False
+except RuntimeError as erreur:
+    groq429_erreur = "429" in str(erreur)
+check("groq 429 : erreur quota sans tentative Ollama",
+      groq429_erreur
+      and not any("/api/chat" in url for url in fake429.calls))
+
+fakeOR = FakeGroq()
+chloe_mod.requests = fakeOR
+brainOR = chloe_mod.ChloeBrain()
+brainOR.personas = {"dm_prompt": "persona de test"}
+brainOR.config["moteur"] = "openrouter"
+brainOR.config["openrouter_api_key"] = "or_test_key"
+brainOR.config["openrouter_model"] = "test-provider/test-model"
+brainOR.reset_history()
+tagOR, repOR = brainOR.ask("test OpenRouter")
+check("OpenRouter : réponse reçue avec le modèle configuré",
+      "trop envie" in repOR
+      and tagOR == "CHLO\u00c9"
+      and fakeOR.payloads[0].get("model")
+      == "test-provider/test-model")
+check("OpenRouter : endpoint et en-tête API utilisés",
+      any("openrouter.ai" in url for url in fakeOR.calls)
+      and fakeOR.last_headers == "Bearer or_test_key")
+
+fakeOR429 = FakeOpenRouter429()
+chloe_mod.requests = fakeOR429
+brainOR429 = chloe_mod.ChloeBrain()
+brainOR429.personas = {"dm_prompt": "persona de test"}
+brainOR429.config["moteur"] = "openrouter"
+brainOR429.config["openrouter_api_key"] = "or_test_limit"
+brainOR429.config["openrouter_model"] = "test-provider/test-model"
+brainOR429.reset_history()
+try:
+    brainOR429.ask("test limite OpenRouter")
+    openrouter429_erreur = False
+except RuntimeError as erreur:
+    openrouter429_erreur = "429" in str(erreur)
+check("OpenRouter 429 : erreur quota sans tentative Ollama",
+      openrouter429_erreur
+      and not any("/api/chat" in url for url in fakeOR429.calls))
+
 brainG.config["groq_api_key"] = ""
-check("moteur : sans cle -> ollama", brainG._moteur() == "ollama")
+check("moteur : Groq reste sélectionné sans clé",
+      brainG._moteur() == "groq")
 
 brainG2 = chloe_mod.ChloeBrain()
 brainG2.config["moteur"] = "groq"
 brainG2.config["groq_api_key"] = ""
 chloe_mod.requests = FakeRequests()
-tag, rep = brainG2.ask("sans cle")
-check("groq sans cle : repli ollama local", "trop envie" in rep)
+try:
+    brainG2.ask("sans cle")
+    groq_sans_cle = False
+except RuntimeError as erreur:
+    groq_sans_cle = "cle" in str(erreur).lower()
+check("groq sans cle : erreur claire, aucun repli Ollama", groq_sans_cle)
 
 fakeG401 = FakeGroq()
 fakeG401.statuts = [401]
@@ -902,12 +975,12 @@ except Exception:
 
 chloe_mod.requests = fake
 
-# detection automatique du moteur (sans cle -> ollama)
+# detection automatique du moteur (sans cle -> OpenRouter)
 brainGD = chloe_mod.ChloeBrain()
 brainGD.config.pop("moteur", None)
 brainGD.config["groq_api_key"] = ""
-check("moteur auto : sans cle -> ollama",
-      brainGD._moteur_config() == "ollama")
+check("moteur auto : sans cle -> OpenRouter",
+      brainGD._moteur_config() == "openrouter")
 
 brainGA = chloe_mod.ChloeBrain()
 brainGA.config["moteur"] = ""
@@ -933,6 +1006,37 @@ check("groq : le modele suivant est bien utilise",
       == chloe_mod.GROQ_MODELES_PREFERES[2])
 check("groq : jamais deux fois le meme modele rate",
       len(set(p.get("model") for p in fakeGC.payloads)) == 3)
+
+fakeRepeat = FakeGroq()
+fakeRepeat.reps = [LONGUE, LONGUE, LONGUE]
+chloe_mod.requests = fakeRepeat
+brainRepeat = chloe_mod.ChloeBrain()
+brainRepeat.personas = {"dm_prompt": "persona de test"}
+brainRepeat.config["moteur"] = "groq"
+brainRepeat.config["groq_api_key"] = "gsk_repeat"
+brainRepeat.reset_history()
+tagRepeat1, repRepeat1 = brainRepeat.ask("premier message")
+tagRepeat2, repRepeat2 = brainRepeat.ask("nouveau message")
+check("memoire : reponse groq identique rejouee puis ecartee",
+      repRepeat1 != repRepeat2 and len(fakeRepeat.payloads) == 3)
+
+fakeRepeatScenario = FakeGroq()
+fakeRepeatScenario.reps = [LONGUE, LONGUE, LONGUE]
+chloe_mod.requests = fakeRepeatScenario
+brainRepeatScenario = chloe_mod.ChloeBrain()
+brainRepeatScenario.personas = {
+    "dm_prompt": "persona de test",
+    "scenario_prompt": "persona scenario de test"}
+brainRepeatScenario.config["moteur"] = "groq"
+brainRepeatScenario.config["groq_api_key"] = "gsk_repeat_scenario"
+brainRepeatScenario.reset_history()
+tagScenario1, repScenario1 = brainRepeatScenario.ask(
+    "premiere situation", mode="scenario")
+tagScenario2, repScenario2 = brainRepeatScenario.ask(
+    "nouvelle situation", mode="scenario")
+check("memoire Penny : reponse identique rejouee puis ecartee",
+      repScenario1 != repScenario2
+      and len(fakeRepeatScenario.payloads) == 3)
 
 chloe_mod.requests = fake
 
