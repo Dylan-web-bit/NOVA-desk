@@ -1440,7 +1440,7 @@ sysCR = ((fakeCR.payloads[0].get("messages") or [{}])[0]
          .get("content") or "")
 check("message cru : RAPPEL_CRU injecte dans le systeme",
       "JAMAIS" in sysCR and "copain" in sysCR
-      and "suggestion" in sysCR)
+      and "crue" in sysCR and "m\u00eames mots" in sysCR)
 check("qwen en tete : reasoning_effort low envoye",
       fakeCR.payloads[0].get("reasoning_effort") == "low")
 fakeCI = FakeGroq()

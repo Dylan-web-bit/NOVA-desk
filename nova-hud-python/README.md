@@ -391,7 +391,7 @@ rapport est aussi sauvegarde dans
   pas répondre à cette demande », aucun prompt ne peut les faire
   changer d'avis à 100 %. Ce n'est PAS un bug de NOVA.
 - **Groq d'abord, les moins censurés en tête** : sur refus, NOVA essaie les AUTRES modèles Groq (qwen3.8 et minimax refusent bien moins que gpt-oss) et mémorise celui qui répond.
-- **Messages crus du copain = jamais de blocage** : quand tu écris cru, NOVA ajoute automatiquement une consigne — elle reçoit ton message avec envie et répond en suggestion (sensations, promesses), sans jamais refuser ni répéter tes mots. Ce n'est que si TOUS les modèles du cloud refusent qu'elle bascule sur ton modèle local non censuré.
+- **Messages crus du copain = jamais de blocage, et elle monte à ton niveau** : quand tu écris cru, NOVA ajoute automatiquement une consigne — elle reçoit ton message avec envie, ne refuse JAMAIS, ne fait JAMAIS la morale, et a le droit d'être tout aussi crue et directe que toi (mêmes mots, assumés). Si le modèle cloud refuse (censure côté serveur), la rotation puis ton modèle local non censuré prennent le relais — et là, aucune limite.
 - NOVA détecte désormais ce refus exact (avec ou sans
   accents, apostrophes typographiques « can’t » comprises,
   même en anglais) et
