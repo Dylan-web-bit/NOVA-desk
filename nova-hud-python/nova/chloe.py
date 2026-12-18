@@ -2,7 +2,7 @@
 # NOVA HUD - chloe.py
 # Cerveau de Chloé (bot Discord) intégré à l'onglet NOVA.
 #
-# - Même moteur que le bot : le modèle Ollama local
+# - Moteur cloud OpenRouter configuré en gratuit uniquement
 #   (127.0.0.1:11434, mêmes options : temperature 0.9,
 #   num_predict 280, num_ctx 2048, num_thread 2).
 # - Mêmes comportements : mode DM (persona Chloé + préfixes
@@ -75,11 +75,8 @@ MODELE_ORIGINE_BASE = "llama-3.2-3b-instruct-uncensored-gguf"
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
-# Groq (groq.com) : cloud GRATUIT avec cle API, tres rapide
-# (puces LPU). Moteur alternatif a Ollama : coller la cle
-# gratuite dans l'Etagere (console.groq.com/keys). Limites
-# gratuites variables ; si Groq echoue, NOVA retombe seule
-# sur Ollama local.
+# OpenRouter : seules les variantes de modèles marquées :free sont
+# autorisées par l'interface NOVA.
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -459,7 +456,7 @@ def _retirer_think(contenu):
 
 
 class ChloeBrain(object):
-    """Appelle le modele choisi (Ollama local, Groq ou OpenRouter)
+    """Appelle le modèle cloud OpenRouter configuré dans NOVA
     avec les personas importes."""
 
     def __init__(self):
@@ -484,7 +481,7 @@ class ChloeBrain(object):
         except (OSError, ValueError):
             return dict(defaut)
 
-    # -------- moteur (Ollama local / Groq / OpenRouter cloud) -----
+    # -------- moteur cloud (OpenRouter gratuit uniquement) --------
     def _moteur_config(self):
         """Moteur choisi dans chloe.json ('moteur': groq/openrouter/ollama).
         Aucun choix ecrit : Groq si sa clé existe, sinon OpenRouter."""
@@ -507,6 +504,9 @@ class ChloeBrain(object):
     def _openrouter_modele(self):
         return str(self.config.get("openrouter_model") or "").strip()
 
+    def _openrouter_modele_gratuit(self):
+        return self._openrouter_modele().lower().endswith(":free")
+
     def _moteur(self):
         """Moteur effectif : les fournisseurs cloud exigent leurs réglages."""
         return self._moteur_config()
@@ -520,7 +520,8 @@ class ChloeBrain(object):
             # Groq : rien a telecharger, seule la cle compte.
             return bool(self._groq_cle())
         if self._moteur_config() == "openrouter":
-            return bool(self._openrouter_cle() and self._openrouter_modele())
+            return bool(self._openrouter_cle()
+                        and self._openrouter_modele_gratuit())
         return bool(self.config.get("model"))
 
     @property
@@ -548,6 +549,9 @@ class ChloeBrain(object):
             cle = (self._groq_cle() if moteur == "groq"
                    else self._openrouter_cle())
             if not cle:
+                return False
+            if (moteur == "openrouter"
+                    and not self._openrouter_modele_gratuit()):
                 return False
             url = (GROQ_MODELS_URL if moteur == "groq"
                    else OPENROUTER_MODELS_URL)
@@ -736,6 +740,10 @@ class ChloeBrain(object):
         if not modele:
             raise RuntimeError(
                 "OpenRouter : indique l'identifiant du modele dans l'Etagere")
+        if not modele.lower().endswith(":free"):
+            raise RuntimeError(
+                "NOVA accepte uniquement les modeles OpenRouter gratuits "
+                "dont l'identifiant se termine par ':free'")
         options = dict(OPTIONS_CHAT)
         np = self.config.get("num_predict")
         if isinstance(np, int) and 16 <= np <= 2048:
@@ -747,7 +755,8 @@ class ChloeBrain(object):
             OPENROUTER_URL,
             json={"model": modele, "messages": messages, "stream": False,
                   "temperature": options["temperature"],
-                  "max_tokens": options["num_predict"]},
+                  "max_tokens": options["num_predict"],
+                  "provider": {"allow_fallbacks": False}},
             timeout=180,
             headers={"Authorization": "Bearer " + cle,
                      "HTTP-Referer":

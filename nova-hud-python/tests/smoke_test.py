@@ -84,6 +84,10 @@ check("etagere : plus aucun bouton Ollama",
       not hasattr(st, "ollama_btn") and not hasattr(st, "btn_pull"))
 check("etagere : aucun fournisseur Ollama",
       st.ai_provider_combo.findData("ollama") == -1)
+check("etagere : OpenRouter gratuit uniquement",
+      st.ai_provider_combo.count() == 1
+      and st.ai_provider_combo.findData("groq") == -1
+      and st.ai_provider_combo.findData("openrouter") == 0)
 st._add_path("/tmp/f1.txt")
 st._add_path("/tmp/f2.txt")
 check("etagere : 2 fichiers ajoutes", len(st._files) == 2)
@@ -888,17 +892,36 @@ brainOR = chloe_mod.ChloeBrain()
 brainOR.personas = {"dm_prompt": "persona de test"}
 brainOR.config["moteur"] = "openrouter"
 brainOR.config["openrouter_api_key"] = "or_test_key"
-brainOR.config["openrouter_model"] = "test-provider/test-model"
+brainOR.config["openrouter_model"] = "test-provider/test-model:free"
 brainOR.reset_history()
 tagOR, repOR = brainOR.ask("test OpenRouter")
 check("OpenRouter : réponse reçue avec le modèle configuré",
       "trop envie" in repOR
       and tagOR == "CHLO\u00c9"
       and fakeOR.payloads[0].get("model")
-      == "test-provider/test-model")
+      == "test-provider/test-model:free"
+      and fakeOR.payloads[0].get("provider", {}).get("allow_fallbacks")
+      is False)
 check("OpenRouter : endpoint et en-tête API utilisés",
       any("openrouter.ai" in url for url in fakeOR.calls)
       and fakeOR.last_headers == "Bearer or_test_key")
+
+brainORPaid = chloe_mod.ChloeBrain()
+brainORPaid.personas = {"dm_prompt": "persona de test"}
+brainORPaid.config.update({
+    "moteur": "openrouter",
+    "openrouter_api_key": "or_test_key",
+    "openrouter_model": "test-provider/paid-model"})
+brainORPaid.reset_history()
+openrouter_calls_before = len(fakeOR.calls)
+try:
+    brainORPaid.ask("test paid model protection")
+    openrouter_paid_blocked = False
+except RuntimeError as erreur:
+    openrouter_paid_blocked = ":free" in str(erreur)
+check("OpenRouter : modèle sans suffixe :free bloqué avant appel",
+      openrouter_paid_blocked
+      and len(fakeOR.calls) == openrouter_calls_before)
 
 fakeOR429 = FakeOpenRouter429()
 chloe_mod.requests = fakeOR429
@@ -906,7 +929,7 @@ brainOR429 = chloe_mod.ChloeBrain()
 brainOR429.personas = {"dm_prompt": "persona de test"}
 brainOR429.config["moteur"] = "openrouter"
 brainOR429.config["openrouter_api_key"] = "or_test_limit"
-brainOR429.config["openrouter_model"] = "test-provider/test-model"
+brainOR429.config["openrouter_model"] = "test-provider/test-model:free"
 brainOR429.reset_history()
 try:
     brainOR429.ask("test limite OpenRouter")

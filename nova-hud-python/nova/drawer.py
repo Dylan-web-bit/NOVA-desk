@@ -1221,6 +1221,12 @@ class OllamaCheckWorker(QThread):
     def _verifier_cloud(self, requests, url, moteur):
         """Vérifie la clé API du fournisseur cloud sélectionné."""
         nom = "Groq" if moteur == "groq" else "OpenRouter"
+        if (moteur == "openrouter"
+                and not self._brain._openrouter_modele_gratuit()):
+            self.checked.emit(
+                False, "Choisis un modèle gratuit dont l'ID finit par :free",
+                False)
+            return
         cle_config = ("groq_api_key" if moteur == "groq"
                       else "openrouter_api_key")
         cle = str(self._brain.config.get(cle_config) or "").strip()
@@ -1345,17 +1351,16 @@ class ShelfTab(QWidget):
         provider_label.setObjectName("CardLabel")
         provider_row.addWidget(provider_label)
         self.ai_provider_combo = QComboBox()
-        self.ai_provider_combo.addItem("Groq", "groq")
         self.ai_provider_combo.addItem("OpenRouter", "openrouter")
         self.ai_provider_combo.setFixedWidth(104)
         provider_row.addWidget(self.ai_provider_combo)
-        self.api_key_label = QLabel("CL\u00c9 API")
+        self.api_key_label = QLabel("CLÉ OPENROUTER")
         self.api_key_label.setObjectName("CardLabel")
         provider_row.addWidget(self.api_key_label)
         self.groq_key_edit = QLineEdit()
         self.groq_key_edit.setEchoMode(QLineEdit.Password)
         self.groq_key_edit.setPlaceholderText(
-            "colle ta cl\u00e9 ici (gsk_...)")
+            "colle ta clé API OpenRouter")
         self.groq_key_edit.setToolTip(
             "Clé API du fournisseur sélectionné")
         provider_row.addWidget(self.groq_key_edit, 1)
@@ -1363,14 +1368,14 @@ class ShelfTab(QWidget):
 
         modele_row = QHBoxLayout()
         modele_row.setSpacing(6)
-        self.openrouter_model_label = QLabel("MODÈLE OPENROUTER")
+        self.openrouter_model_label = QLabel("MODÈLE GRATUIT (:free)")
         self.openrouter_model_label.setObjectName("CardLabel")
         modele_row.addWidget(self.openrouter_model_label)
         self.openrouter_model_edit = QLineEdit()
         self.openrouter_model_edit.setPlaceholderText(
-            "identifiant exact du catalogue (fournisseur/modèle)")
+            "identifiant gratuit finissant par :free")
         self.openrouter_model_edit.setToolTip(
-            "Copie l'identifiant du modèle depuis le catalogue OpenRouter")
+            "NOVA bloque tout modèle dont l'identifiant ne finit pas par :free")
         modele_row.addWidget(self.openrouter_model_edit, 1)
         zlay.addLayout(modele_row)
 
@@ -1481,23 +1486,19 @@ class ShelfTab(QWidget):
     def _moteur_charger(self):
         """Charge les réglages du fournisseur sélectionné."""
         moteur = self._brain._moteur_config()
+        if moteur != "openrouter":
+            moteur = "openrouter"
+            self._brain.config["moteur"] = moteur
+            self._brain._sauver_config()
         index = self.ai_provider_combo.findData(moteur)
         if index >= 0:
             self.ai_provider_combo.setCurrentIndex(index)
-        if moteur == "groq":
-            self.api_key_label.setText("CLÉ API GROQ")
-            self.groq_key_edit.setPlaceholderText("colle ta clé (gsk_...)")
-            self.groq_key_edit.setText(
-                str(self._brain.config.get("groq_api_key") or ""))
-        elif moteur == "openrouter":
-            self.api_key_label.setText("CLÉ API OPENROUTER")
-            self.groq_key_edit.setPlaceholderText("colle ta clé OpenRouter")
-            self.groq_key_edit.setText(
-                str(self._brain.config.get("openrouter_api_key") or ""))
-        else:
-            self.groq_key_edit.clear()
-        self.api_key_label.setVisible(moteur != "ollama")
-        self.groq_key_edit.setVisible(moteur != "ollama")
+        self.api_key_label.setText("CLÉ OPENROUTER")
+        self.groq_key_edit.setPlaceholderText("colle ta clé OpenRouter")
+        self.groq_key_edit.setText(
+            str(self._brain.config.get("openrouter_api_key") or ""))
+        self.api_key_label.setVisible(True)
+        self.groq_key_edit.setVisible(True)
         self.openrouter_model_label.setVisible(moteur == "openrouter")
         self.openrouter_model_edit.setVisible(moteur == "openrouter")
         self.openrouter_model_edit.setText(
@@ -1527,7 +1528,10 @@ class ShelfTab(QWidget):
         self._ollama_verifier()
 
     def _refresh_chloe_state(self):
-        if self._brain.disponible:
+        if (self._brain.disponible
+                and (self._brain._moteur() != "openrouter"
+                     or self._brain._openrouter_modele().lower()
+                     .endswith(":free"))):
             if self._brain._moteur() in ("groq", "openrouter"):
                 self.chloe_state_lbl.setText(
                     "Chlo\u00e9 : pr\u00eate ({} cloud)".format(
@@ -1539,13 +1543,15 @@ class ShelfTab(QWidget):
                 "color:#38E8B0; font-size:10px;")
         elif (self._brain._moteur_config() in ("groq", "openrouter")
               and self._brain.personas.get("dm_prompt")):
-            if self._brain._moteur_config() == "openrouter":
-                if not self._brain._openrouter_cle():
-                    statut = "OpenRouter : colle ta clé API"
-                else:
-                    statut = "OpenRouter : renseigne l'identifiant modèle"
+            if not self._brain._openrouter_cle():
+                statut = "OpenRouter : colle ta clé API"
+            elif not self._brain._openrouter_modele():
+                statut = "OpenRouter : choisis un modèle gratuit (:free)"
+            elif not self._brain._openrouter_modele().lower().endswith(
+                    ":free"):
+                statut = "Modèle refusé : choisis un identifiant :free"
             else:
-                statut = "Groq : colle ta clé API"
+                statut = "OpenRouter : config incomplète"
             self.chloe_state_lbl.setText("Chloé : " + statut)
             self.chloe_state_lbl.setStyleSheet(
                 "color:#FF6B2B; font-size:10px;")
