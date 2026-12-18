@@ -1312,7 +1312,7 @@ rapport = chloe_mod.diagnostic_systeme(brainDX)
 check("diagnostic : rapport complet genere",
       "diagnostic anti-censure" in rapport
       and "version du code" in rapport
-      and chloe_mod.VERSION == "1.1.1-anticensure")
+      and chloe_mod.VERSION == "1.1.2-anticensure")
 check("diagnostic : les 2 moteurs testes",
       "Groq (cloud)" in rapport and "Ollama" in rapport
       and "test local 'coucou'" in rapport

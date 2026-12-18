@@ -46,7 +46,7 @@ NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
 # Version du code, affichee par NOVA-Desk.exe --diagnostic :
 # permet de verifier que l'exe lance contient bien les
 # derniers correctifs anti-censure.
-VERSION = "1.1.1-anticensure"
+VERSION = "1.1.2-anticensure"
 # num_predict : longueur MAXIMUM d'une reponse (elle s'arrete
 # toute seule en fin de phrase bien avant). 280 = valeur du BOT
 # d'origine (~8-10 phrases possibles). Pour l'ajuster sans toucher
