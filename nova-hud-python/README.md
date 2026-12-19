@@ -356,25 +356,26 @@ nova-hud-python/
     └── win_tools.py       → psutil, SMTC/média, météo Open-Meteo, hotkey
 ```
 
-## Créer le fichier .exe (NOVA.exe)
+## Créer l'application NOVA (zip à extraire, puis lancer)
 
-**Façon 1 (recommandée, rien à installer) — GitHub le compile pour toi :**
+**Façon 1 (recommandée, rien à installer) — GitHub la compile pour toi :**
 
-1. Va sur **[Actions du dépôt](https://github.com/Dylan-web-bit/NOVA-desk/actions)**.
-2. Clique sur le workflow **« Build Windows EXE »** dans la liste de gauche.
-3. Clique sur le run le plus récent (ou **Run workflow** pour en lancer un).
-4. En bas de la page, dans **Artifacts**, télécharge **NOVA-Windows**.
-5. Dézippe : tu obtiens **NOVA.exe** — double-clique, c'est tout
-   (aucun Python ni pip nécessaires sur le PC où tu le lances).
+1. Va sur **[Releases du dépôt](https://github.com/Dylan-web-bit/NOVA-desk/releases)**
+   et télécharge **NOVA-Windows.zip** (ou, dans **Actions**, le dernier run
+   → **Artifacts** → **NOVA-Windows**).
+2. **Extrais** le zip dans un dossier de ton choix.
+3. Double-clique **NOVA.exe** dans ce dossier. C'est tout (aucun Python
+   ni pip nécessaires). Ne déplace pas NOVA.exe hors de son dossier.
+
+Le build se lance tout seul à chaque push, ou à la main (Actions →
+« Build Windows EXE » → **Run workflow**).
 
 **Façon 2 — compiler sur ton PC :** double-clique **`build_exe.bat`**
-(à la racine du dépôt). Il crée un venv de build, installe PyInstaller,
-compile, et le résultat est `nova-hud-python\dist\NOVA.exe`.
+(à la racine du dépôt). Le résultat est `nova-hud-python\dist\NOVA\NOVA.exe`.
 
-Notes honnêtes : le premier démarrage du .exe (onefile) prend quelques
-secondes (décompression) ; certains antivirus signalent faussement les
-exe PyInstaller — « Autoriser » suffit. Tout marche pareil que la
-version Python (le chat est écrit uniquement, sans voix).
+Notes honnêtes : certains antivirus signalent faussement les applications
+PyInstaller — « Autoriser » suffit. Ollama doit être installé à côté pour
+faire parler Chloé (voir **LISEZ-MOI.txt** dans le dossier).
 
 ## Limites honnêtes
 

@@ -1,16 +1,23 @@
 # ============================================================
-# NOVA DESK - Build Windows .exe automatique (GitHub Actions)
-# Compile NOVA.exe avec PyInstaller sur un vrai runner
-# Windows, a chaque push sur main (et a la demande).
-# Le fichier est telechargeable dans :
-#   Actions -> dernier run "Build Windows EXE" -> Artifacts
+# NOVA - Build Windows automatique (GitHub Actions)
+# Produit une APPLICATION PRETE A LANCER : un dossier NOVA avec
+# NOVA.exe (+ _internal et LISEZ-MOI.txt), livre de 2 façons :
+#  1. Actions -> run -> Artifacts -> "NOVA-Windows" (zip a extraire)
+#  2. Releases -> "NOVA derniere version" -> NOVA-Windows.zip
+# Se lance a chaque push sur main ou sur la branche vibe/..., et
+# a la demande (Run workflow).
 # ============================================================
 name: Build Windows EXE
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "vibe/nova-desk-v0.1.0-1f32ca"
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -31,10 +38,10 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Compiler NOVA.exe
+      - name: Compiler NOVA (dossier pret a lancer)
         working-directory: nova-hud-python
         run: >
-          pyinstaller --noconfirm --clean --onefile --windowed
+          pyinstaller --noconfirm --clean --onedir --windowed
           --name "NOVA"
           --icon "assets\NOVA.ico"
           --add-data "assets\NOVA.ico;assets"
@@ -47,16 +54,28 @@ jobs:
           --hidden-import winrt.windows.storage.streams
           main.py
 
-      - name: Verifier le fichier produit
+      - name: Ajouter le mode d'emploi et verifier
         working-directory: nova-hud-python
         shell: pwsh
         run: |
-          Get-ChildItem dist
-          if (-not (Test-Path "dist\NOVA.exe")) { throw "NOVA.exe manquant" }
+          Copy-Item LISEZ-MOI.txt dist\NOVA\LISEZ-MOI.txt
+          Get-ChildItem dist\NOVA | Select-Object -First 20
+          if (-not (Test-Path "dist\NOVA\NOVA.exe")) { throw "NOVA.exe manquant" }
+          Compress-Archive -Path dist\NOVA -DestinationPath NOVA-Windows.zip -Force
+          if (-not (Test-Path "NOVA-Windows.zip")) { throw "zip manquant" }
 
-      - name: Publier l'artefact
+      - name: Publier l'artefact (zip a extraire)
         uses: actions/upload-artifact@v4
         with:
           name: NOVA-Windows
-          path: nova-hud-python/dist/NOVA.exe
+          path: nova-hud-python/dist/NOVA
           if-no-files-found: error
+
+      - name: Publier une Release avec le zip
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nova-latest
+          name: NOVA derniere version
+          body: "Telecharge NOVA-Windows.zip, extrais-le, puis lance NOVA.exe (voir LISEZ-MOI.txt)."
+          files: nova-hud-python/NOVA-Windows.zip
+          fail_on_unmatched_files: true

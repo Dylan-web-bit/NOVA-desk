@@ -1,0 +1,23 @@
+NOVA - mode d'emploi rapide
+===========================
+
+1. Lance NOVA.exe (double-clic). Si Windows ou ton antivirus avertit,
+   choisis "Autoriser" : c'est normal pour une application non signee.
+   Ne deplace pas NOVA.exe hors de ce dossier (il a besoin du dossier
+   _internal a cote de lui).
+
+2. Chloe et Penny fonctionnent avec Ollama, en local sur ton PC :
+   - installe Ollama (ollama.com)
+   - dans un terminal : ollama pull <nom-du-modele>
+     (liste de tes modeles : ollama list)
+
+3. Dans NOVA, onglet Etagere :
+   - "Importer BOT.py..." : choisis ton BOT.py pour recuperer les personas
+   - champ "MODELE OLLAMA" : ecris le nom exact de ton modele puis Entree
+     Le statut passe au vert (modele pret).
+
+4. Ctrl+Espace ouvre / replie NOVA.
+
+Tes reglages et ton historique sont dans %LOCALAPPDATA%\NovaHud
+(ils restent sur ton PC, jamais dans ce dossier).
+En cas de souci : NOVA.exe --diagnostic (rapport a copier).
