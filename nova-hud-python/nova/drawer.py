@@ -1903,8 +1903,15 @@ class VoiceTab(QWidget):
         if self._thinking is not None:
             self._chat_remove(self._thinking)
             self._thinking = None
-        self._chat_add("NOVA", "Chloé indisponible : {}".format(
-            message[:240]), "nova")
+        if message.startswith("OpenRouter (429)"):
+            detail = (
+                "OpenRouter (429) : quota gratuit ou débit atteint. "
+                "Attends sa remise à zéro ou essaie un autre modèle :free. "
+                "Inutile de changer la clé ou d'ajouter du crédit.")
+        else:
+            detail = message[:240]
+        self._chat_add("NOVA", "Chloé indisponible : {}".format(detail),
+                       "nova")
 
     def _on_chloe_done(self):
         if self._chloe_worker is not None:

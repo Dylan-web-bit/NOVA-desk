@@ -114,12 +114,19 @@ check("voix retiree : plus aucun TTS dans le chat",
 erreurs_chat = []
 chat_add_original = vt._chat_add
 vt._chat_add = lambda sender, text, kind: erreurs_chat.append(text)
-vt._on_chloe_fail("OpenRouter (429) : limite gratuite atteinte")
+vt._on_chloe_fail(
+    "OpenRouter (429) : limite gratuite ou débit atteint. "
+    "Ce n'est pas un champ manquant. Attends la remise à zéro, "
+    "ou choisis un autre modèle :free. Pas besoin d'ajouter du crédit.")
 vt._chat_add = chat_add_original
 check("erreur chat : ne renvoie plus vers la cle Groq",
       len(erreurs_chat) == 1
       and "429" in erreurs_chat[0]
       and "Groq" not in erreurs_chat[0])
+check("erreur chat 429 : conseil complet et non tronqué",
+      "remise à zéro" in erreurs_chat[0]
+      and "ajouter du crédit" in erreurs_chat[0]
+      and not erreurs_chat[0].endswith("cet"))
 
 # ---------- 6. import des personas depuis BOT.py ----------
 import nova.chloe as chloe_mod
