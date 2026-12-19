@@ -1245,8 +1245,12 @@ class OllamaCheckWorker(QThread):
                               False)
             return
         if statut == 200:
-            self.checked.emit(True,
-                              "{} connect\u00e9 (cloud)".format(nom), True)
+            if moteur == "openrouter":
+                message = ("OpenRouter : clé acceptée "
+                           "(quota vérifié à l'usage)")
+            else:
+                message = "Groq connecté (cloud)"
+            self.checked.emit(True, message, True)
         elif statut == 401:
             self.checked.emit(False,
                               "{} : cl\u00e9 refus\u00e9e (401)".format(nom),
@@ -1533,9 +1537,11 @@ class ShelfTab(QWidget):
                      or self._brain._openrouter_modele().lower()
                      .endswith(":free"))):
             if self._brain._moteur() in ("groq", "openrouter"):
+                statut = ("OpenRouter, quota non vérifié"
+                          if self._brain._moteur() == "openrouter"
+                          else "Groq cloud")
                 self.chloe_state_lbl.setText(
-                    "Chlo\u00e9 : pr\u00eate ({} cloud)".format(
-                        self._brain._moteur().capitalize()))
+                    "Chlo\u00e9 : pr\u00eate ({})".format(statut))
             else:
                 self.chloe_state_lbl.setText(
                     "Chlo\u00e9 : pr\u00eate")
@@ -1897,12 +1903,8 @@ class VoiceTab(QWidget):
         if self._thinking is not None:
             self._chat_remove(self._thinking)
             self._thinking = None
-        self._chat_add(
-            "NOVA",
-            "Chlo\u00e9 hors ligne ({}). Reessaie dans quelques "
-            "secondes ; si \u00e7a persiste, v\u00e9rifie ta cl\u00e9 API "
-            "Groq dans l'onglet \u00c9tag\u00e8re.".format(
-                message[:80]), "nova")
+        self._chat_add("NOVA", "Chloé indisponible : {}".format(
+            message[:240]), "nova")
 
     def _on_chloe_done(self):
         if self._chloe_worker is not None:

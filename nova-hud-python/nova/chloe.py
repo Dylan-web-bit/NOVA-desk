@@ -724,9 +724,21 @@ class ChloeBrain(object):
                     "OpenRouter : cle API refusee ({})".format(statut))
             if statut == 429:
                 raise RuntimeError(
-                    "OpenRouter : limite atteinte (429). "
-                    "Vérifie le quota et le crédit de ton compte, "
-                    "ou réessaie plus tard.")
+                    "OpenRouter (429) : limite gratuite ou débit du "
+                    "fournisseur atteint. Ce n'est pas un champ manquant "
+                    "dans l'Étagère. Réessaie après la remise à zéro du "
+                    "quota, ou choisis un autre modèle marqué :free. "
+                    "N'ajoute pas de crédit pour contourner cette limite.")
+            if statut == 402:
+                raise RuntimeError(
+                    "OpenRouter (402) : le modèle ou le fournisseur "
+                    "demande un paiement. Vérifie que l'identifiant est "
+                    "toujours marqué :free dans le catalogue.")
+            if statut == 404:
+                raise RuntimeError(
+                    "OpenRouter (404) : ce modèle est introuvable ou "
+                    "n'est plus disponible. Choisis un modèle actuel "
+                    "marqué :free dans le catalogue.")
             raise RuntimeError(
                 "OpenRouter : modele '{}' refuse ({})".format(
                     self._openrouter_modele() or "(vide)", statut))

@@ -111,6 +111,15 @@ check("reload_chloe existe", callable(getattr(vt, "reload_chloe", None)))
 check("voix retiree : plus aucun TTS dans le chat",
       not hasattr(vt, "_parler") and not hasattr(vt, "_on_tts_done")
       and not hasattr(vt, "_tts_worker"))
+erreurs_chat = []
+chat_add_original = vt._chat_add
+vt._chat_add = lambda sender, text, kind: erreurs_chat.append(text)
+vt._on_chloe_fail("OpenRouter (429) : limite gratuite atteinte")
+vt._chat_add = chat_add_original
+check("erreur chat : ne renvoie plus vers la cle Groq",
+      len(erreurs_chat) == 1
+      and "429" in erreurs_chat[0]
+      and "Groq" not in erreurs_chat[0])
 
 # ---------- 6. import des personas depuis BOT.py ----------
 import nova.chloe as chloe_mod
@@ -939,6 +948,27 @@ except RuntimeError as erreur:
 check("OpenRouter 429 : erreur quota sans tentative Ollama",
       openrouter429_erreur
       and not any("/api/chat" in url for url in fakeOR429.calls))
+
+for statut_http, texte_attendu in (
+        (402, "demande un paiement"),
+        (404, "n'est plus disponible")):
+    fakeORHTTP = FakeGroq()
+    fakeORHTTP.statuts = [statut_http]
+    chloe_mod.requests = fakeORHTTP
+    brainORHTTP = chloe_mod.ChloeBrain()
+    brainORHTTP.personas = {"dm_prompt": "persona de test"}
+    brainORHTTP.config.update({
+        "moteur": "openrouter",
+        "openrouter_api_key": "or_test_http",
+        "openrouter_model": "test-provider/model:free"})
+    brainORHTTP.reset_history()
+    try:
+        brainORHTTP.ask("test HTTP {}".format(statut_http))
+        erreur_http = ""
+    except RuntimeError as erreur:
+        erreur_http = str(erreur)
+    check("OpenRouter {} : message explicite".format(statut_http),
+          texte_attendu in erreur_http)
 
 brainG.config["groq_api_key"] = ""
 check("moteur : Groq reste sélectionné sans clé",
