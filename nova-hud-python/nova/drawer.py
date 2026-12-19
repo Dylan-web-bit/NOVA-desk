@@ -15,7 +15,7 @@
 #   courbe interactive : clic gauche = point, clic droit x2
 #   = comparaison ; tendance >= -> En hausse
 # - Etagere : grille 3 colonnes, drag & drop, Vider,
-#   + moteur IA Groq (cle API, statut en direct)
+#   + moteur IA Ollama local (choix du modele, statut en direct)
 # - NOVA : interface epuree (boutons DM / Scénario, bulles,
 #   saisie) ; reponse ecrite uniquement (la voix TTS a ete
 #   retiree a la demande de l'utilisateur), commandes PC
@@ -1159,11 +1159,7 @@ class OllamaCheckWorker(QThread):
         self.corrected = False
 
     def run(self):
-        from nova.chloe import requests, GROQ_MODELS_URL
-        if (str(self._brain.config.get("moteur") or "")
-                .strip().lower() == "groq"):
-            self._verifier_groq(requests, GROQ_MODELS_URL)
-            return
+        from nova.chloe import requests
         host = str(self._brain.config.get("host") or "").rstrip("/")
         modele = str(self._brain.config.get("model") or "")
         if not requests or not host:
@@ -1215,37 +1211,6 @@ class OllamaCheckWorker(QThread):
                        ", ".join(n[:28] for n in noms_vus[:3]) + ")")
             self.checked.emit(True, msg, False)
 
-
-    def _verifier_groq(self, requests, url):
-        """Statut du moteur Groq : cle presente ? acceptee ?"""
-        cle = str(self._brain.config.get("groq_api_key")
-                  or "").strip()
-        if not cle:
-            self.checked.emit(
-                False, "Groq : colle ta cl\u00e9 API gratuite "
-                       "(console.groq.com/keys)", False)
-            return
-        try:
-            r = requests.get(url, timeout=4,
-                             headers={"Authorization":
-                                      "Bearer " + cle})
-            statut = r.status_code
-        except Exception:
-            self.checked.emit(False,
-                              "Groq injoignable (internet ?)",
-                              False)
-            return
-        if statut == 200:
-            self.checked.emit(True,
-                              "Groq connect\u00e9 (cloud, r\u00e9ponse "
-                              "rapide)", True)
-        elif statut == 401:
-            self.checked.emit(False,
-                              "Groq : cl\u00e9 refus\u00e9e (401) - "
-                              "recolle-la", False)
-        else:
-            self.checked.emit(
-                False, "Groq : erreur {}".format(statut), False)
 
 
 class ShelfTab(QWidget):
@@ -1339,18 +1304,18 @@ class ShelfTab(QWidget):
 
         moteur_row = QHBoxLayout()
         moteur_row.setSpacing(6)
-        ml = QLabel("CL\u00c9 API GROQ")
+        ml = QLabel("MOD\u00c8LE OLLAMA")
         ml.setObjectName("CardLabel")
         moteur_row.addWidget(ml)
-        self.groq_key_edit = QLineEdit()
-        self.groq_key_edit.setEchoMode(QLineEdit.Password)
-        self.groq_key_edit.setPlaceholderText(
-            "colle ta cl\u00e9 ici (gsk_...)")
-        self.groq_key_edit.setToolTip(
-            "Gratuite sur console.groq.com/keys \u2014 colle-la ici, "
-            "c'est le SEUL r\u00e9glage n\u00e9cessaire (rien à "
-            "installer sur ton PC)")
-        moteur_row.addWidget(self.groq_key_edit, 1)
+        self.model_edit = QLineEdit()
+        self.model_edit.setPlaceholderText(
+            "nom du mod\u00e8le local (ex : llama3.1:8b)")
+        self.model_edit.setToolTip(
+            "Nom EXACT d'un mod\u00e8le install\u00e9 sur ton PC "
+            "(commande 'ollama list'). Pour en ajouter un : "
+            "'ollama pull <nom>' dans un terminal. Tout reste en local, "
+            "aucun service en ligne.")
+        moteur_row.addWidget(self.model_edit, 1)
         zlay.addLayout(moteur_row)
 
         self._ollama_worker = None
@@ -1358,7 +1323,7 @@ class ShelfTab(QWidget):
         self._warm_lance = False
         self._brain = ChloeBrain()
         self._moteur_charger()
-        self.groq_key_edit.editingFinished.connect(
+        self.model_edit.editingFinished.connect(
             self._moteur_sauver)
         QTimer.singleShot(800, self._ollama_verifier)
 
@@ -1450,37 +1415,29 @@ class ShelfTab(QWidget):
         self._ollama_worker.finished.connect(self._on_ollama_done)
         self._ollama_worker.start()
 
-    # ---------------- moteur IA (Ollama / Groq) ----------------
+    # ---------------- moteur IA (Ollama local) ----------------
     def _moteur_charger(self):
-        """Affiche la cle enregistree (masquee) dans le champ."""
-        self.groq_key_edit.setText(
-            str(self._brain.config.get("groq_api_key") or ""))
+        """Affiche le modele Ollama enregistre dans le champ."""
+        self.model_edit.setText(
+            str(self._brain.config.get("model") or ""))
 
     def _moteur_sauver(self):
-        self._brain.config["groq_api_key"] = \
-            self.groq_key_edit.text().strip()
+        nouveau = self.model_edit.text().strip()
+        if not nouveau or nouveau == str(
+                self._brain.config.get("model") or ""):
+            return
+        self._brain.config["model"] = nouveau
         self._brain._sauver_config()
+        self._warm_lance = False      # recharge le nouveau modele en RAM
         self.chloe_config_changed.emit()
         self._refresh_chloe_state()
         self._ollama_verifier()
 
     def _refresh_chloe_state(self):
         if self._brain.disponible:
-            if self._brain._moteur() == "groq":
-                self.chloe_state_lbl.setText(
-                    "Chlo\u00e9 : pr\u00eate (Groq cloud)")
-            else:
-                self.chloe_state_lbl.setText(
-                    "Chlo\u00e9 : pr\u00eate")
+            self.chloe_state_lbl.setText("Chlo\u00e9 : pr\u00eate")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#38E8B0; font-size:10px;")
-        elif (self._brain._moteur_config() == "groq"
-              and self._brain.personas.get("dm_prompt")):
-            self.chloe_state_lbl.setText(
-                "Chlo\u00e9 : colle ta cl\u00e9 API Groq gratuite "
-                "(console.groq.com/keys)")
-            self.chloe_state_lbl.setStyleSheet(
-                "color:#FF6B2B; font-size:10px;")
         elif not (self._brain.personas.get("dm_prompt")):
             self.chloe_state_lbl.setText(
                 "Chlo\u00e9 : personas non import\u00e9es \u2014 clique "
@@ -1489,8 +1446,8 @@ class ShelfTab(QWidget):
                 "color:#FF6B2B; font-size:10px;")
         else:
             self.chloe_state_lbl.setText(
-                "Chlo\u00e9 : cl\u00e9 API Groq manquante \u2014 colle-la "
-                "dans le champ CL\u00c9 API GROQ")
+                "Chlo\u00e9 : aucun mod\u00e8le choisi \u2014 \u00e9cris le "
+                "nom de ton mod\u00e8le Ollama ci-dessous")
             self.chloe_state_lbl.setStyleSheet(
                 "color:#FF6B2B; font-size:10px;")
 
@@ -1508,11 +1465,12 @@ class ShelfTab(QWidget):
                 "color:#FF6B2B; font-size:10px;")
             return
         self._brain = ChloeBrain()
+        self._moteur_charger()
         self._refresh_chloe_state()
         self.chloe_config_changed.emit()
         self.chloe_state_lbl.setText(
             "Chlo\u00e9 : import\u00e9 (mod\u00e8le {})".format(
-                res.get("model", "")[:40]))
+                str(self._brain.config.get("model") or "")[:40]))
         self.chloe_state_lbl.setStyleSheet(
             "color:#38E8B0; font-size:10px;")
         self._ollama_verifier()
@@ -1533,7 +1491,7 @@ class ShelfTab(QWidget):
                 self.ollama_status.setText(message)
             else:
                 self.ollama_status.setText(
-                    "\u00e9teint \u2014 colle ta cl\u00e9 API Groq")
+                    "Ollama \u00e9teint \u2014 lance Ollama sur ton PC")
             self.ollama_status.setStyleSheet(
                 "color:#8E8E93; font-size:10px;")
         elif modele_pret:
@@ -1823,9 +1781,9 @@ class VoiceTab(QWidget):
             self._thinking = None
         self._chat_add(
             "NOVA",
-            "Chlo\u00e9 hors ligne ({}). Reessaie dans quelques "
-            "secondes ; si \u00e7a persiste, v\u00e9rifie ta cl\u00e9 API "
-            "Groq dans l'onglet \u00c9tag\u00e8re.".format(
+            "Chlo\u00e9 hors ligne ({}). V\u00e9rifie qu'Ollama tourne "
+            "et que le mod\u00e8le est choisi dans l'onglet "
+            "\u00c9tag\u00e8re.".format(
                 message[:80]), "nova")
 
     def _on_chloe_done(self):

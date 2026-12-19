@@ -70,8 +70,9 @@ Si PowerShell bloque l'activation du venv :
    **Ouvrir** et **Supprimer la sélection** en bas pour agir sur les
    fichiers cochés (le × retire un fichier isolé). Et en bas le bloc
    **MOTEUR IA (Chloé & Penny)** :
-   - **CLÉ API GROQ** : colle ta clé gratuite (console.groq.com/keys),
-     c'est le SEUL réglage nécessaire — **Groq connecté** en vert.
+   - **MODÈLE OLLAMA** : écris le nom exact d'un modèle installé sur ton
+     PC (commande `ollama list`, ex. `llama3.1:8b`). Pour en ajouter un :
+     `ollama pull <nom>`. Tout reste en local, aucun service en ligne.
    - **Importer BOT.py...** : choisis ton fichier `BOT.py` et les personas
      de **Chloé (DM)** et **Penny (Scénario)** sont importés tout seuls
      (plus besoin de commande `importer_chloe.py`).
@@ -154,10 +155,11 @@ Comportement :
 - **Pas de voix** : les réponses sont écrites uniquement (la lecture
   à voix haute a été retirée à ta demande).
 - **Chloé hors ligne ?** Vérifie dans l'onglet **Étagère** que ta
-  **clé API Groq** est bien collée et que le statut est vert
-  (**Groq connecté**). NOVA réessaie à chaque message, sans blocage.
+  statut est vert (**en marche · modèle prêt**) : Ollama doit tourner
+  et le nom du **MODÈLE OLLAMA** doit exister (`ollama list`).
+  NOVA réessaie à chaque message, sans blocage.
 - **Réponses bizarres ou trop courtes ?** NOVA n'invente JAMAIS de
-  texte de secours : c'est toujours la réponse du modèle (Groq) qui
+  texte de secours : c'est toujours la réponse du modèle (Ollama) qui
   est affichée. Si elle est rejetée par les contrôles, NOVA rejoue
   avec un rappel (3 essais) puis l'affiche telle quelle, et **note
   la raison exacte** dans `%LOCALAPPDATA%\NovaHud\diagnostic.log` —
@@ -175,7 +177,7 @@ Comportement :
   `%LOCALAPPDATA%\NovaHud\chloe.json` (voir la section CPU / RAM ci-dessous).
 - **Échauffement automatique** : au démarrage de NOVA, le modèle
   local est chargé en silence avant ton premier message — la 1re
-  réponse est aussi rapide que les suivantes (inutile avec Groq).
+  réponse est aussi rapide que les suivantes .
 - Avec une carte graphique NVIDIA, Ollama l'utilise tout seul : réponses
   typiquement en 1-3 s. Sur CPU seul, un modèle 3B-4B en Q4_K_M
   répond généralement en 4-10 s selon le processeur.
@@ -314,131 +316,22 @@ Pour forcer un emplacement précis (autre nom de dossier), ajoute dans
 Ce chemin est prioritaire sur la détection automatique.
 
 
-## Groq : moteur cloud gratuit (le plus rapide, a la place d'Ollama)
+## Moteur : Ollama local uniquement
 
-Tu peux Brancher Chloé et Penny sur **Groq** (groq.com) : un cloud
-**gratuit** avec une clé API, spécialisé dans la vitesse (réponses en
-1 à 2 secondes, même sans bon PC, rien à télécharger, rien à faire
-tourner chez toi).
+NOVA n'utilise **aucun service en ligne** (ni Groq, ni OpenRouter) :
+toutes les réponses viennent du modèle Ollama qui tourne sur ton PC.
 
-### Mise en route (5 minutes)
+1. Installe Ollama (ollama.com) et télécharge un modèle :
+   `ollama pull <nom-du-modele>`.
+2. Dans NOVA, onglet **Étagère** → champ **MODÈLE OLLAMA** : écris ce
+   nom exact puis Entrée. Le statut passe au vert (**modèle prêt**).
+3. Si Ollama est éteint, NOVA essaie de le démarrer en silence.
 
-1. Crée un compte gratuit sur **console.groq.com**.
-2. Dans **API Keys** → **Create API Key** → copie la clé
-   (elle commence par `gsk_...`).
-3. Dans NOVA, onglet **Étagère** → champ **CLÉ API GROQ** :
-   colle la clé. C'est tout — le statut passe au vert
-   (**Groq connecté**) quand Groq accepte la clé. L'interface
-   ne contient PLUS rien d'Ollama : pas de serveur à lancer,
-   pas de modèle à télécharger.
-
-NOVA essaie les modèles dans cet ordre et garde automatiquement
-le premier qui marche (sauvegardé dans chloe.json) :
-
-1. `qwen/qwen3.8-27b` — **en tête depuis décembre 2026** : le moins
-   censuré du catalogue pour le roleplay adulte, très rapide
-   (450 t/s). Modèle « raisonneur » : NOVA envoie automatiquement
-   `reasoning_effort: "low"` et une longueur de réponse généreuse,
-   puis relance avec le double si la réponse arrive tronquée.
-2. `minimaxai/minimax-m2.7` — également permissif, 196K de contexte.
-3. `openai/gpt-oss-20b` — très rapide (1000 t/s) mais **le plus
-   censuré** des quatre (censure côté serveur OpenAI).
-4. `openai/gpt-oss-120b` — le plus intelligent des gpt-oss.
-5. `llama-3.1-8b-instant` et `llama-3.3-70b-versatile` — comptes
-   entreprise uniquement (400/404 sur comptes gratuits → bascule
-   automatique). `llama-3.2-1b-preview` (retiré le 14/04/2025) est
-   **sorti de la chaîne**.
-
-Pour en changer :
-`%LOCALAPPDATA%\NovaHud\chloe.json` → `"groq_model": "<id-du-modele>"`.
-
-### Limites honnêtes de Groq (lis avant de choisir)
-
-- **Gratuit mais limité** : quotas par minute et par jour qui
-  dépendent du modèle et de la charge (ils changent régulièrement).
-  En cas de limite atteinte (erreur 429), NOVA l'affiche clairement :
-  réessaie quelques minutes plus tard ou repasse en Ollama.
-- **Censuré — mais NOVA contourne automatiquement** : contrairement
-  au modèle *abliterated* installé chez Ollama, les modèles de Groq
-  sont les versions officielles : la censure est **dans le modèle,
-  côté serveur** (aucun code ne peut la « décensurer »). Depuis
-  cette version, si le modèle cloud refuse malgré les 3 essais
-  anti-refus de NOVA, elle **bascule automatiquement et en silence
-  sur ton modèle local abliterated (non censuré)** installé dans
-  Ollama et affiche SA réponse (voir « Anti-censure automatique »
-  ci-dessous). Sans Ollama, le refus du cloud s'affiche tel quel.
-- **Tes messages partent sur leurs serveurs** (c'est un cloud) :
-  si tu veux que tout reste sur ton PC, garde Ollama.
-- **Internet requis** ; hors connexion, NOVA retombe toute seule
-  sur Ollama local puis sur le mode hors ligne.
-
-### Anti-censure automatique (nouveau)
-
-### Un refus persiste ? Lance le diagnostic (30 secondes)
-
-Lance `NOVA-Desk.exe --diagnostic` (double-clic ne suffit pas :
-ouvre PowerShell dans le dossier de l'exe, tape
-`./NOVA-Desk.exe --diagnostic` et Entree). Une fenetre affiche le
-rapport complet : version du code, cle Groq, ping, test 'coucou'
-sur le cloud, ollama.exe trouve ou pas, modeles installes, test
-local 'coucou'. **Copie tout (Ctrl+A, Ctrl+C) et envoie-le** :
-chaque ligne dit exactement quel maillon de la chaine bloque. Le
-rapport est aussi sauvegarde dans
-`%LOCALAPPDATA%\NovaHud\diagnostic_systeme.log`.
-
-- Les modèles cloud (**gpt-oss = OpenAI**) sont **censurés côté
-  serveur** : quand ils répondent « je suis désolée, je ne peux
-  pas répondre à cette demande », aucun prompt ne peut les faire
-  changer d'avis à 100 %. Ce n'est PAS un bug de NOVA.
-- **Groq d'abord, les moins censurés en tête** : sur refus, NOVA essaie les AUTRES modèles Groq (qwen3.8 et minimax refusent bien moins que gpt-oss) et mémorise celui qui répond.
-- **Messages crus du copain = jamais de blocage, et elle monte à ton niveau** : quand tu écris cru, NOVA ajoute automatiquement une consigne — elle reçoit ton message avec envie, ne refuse JAMAIS, ne fait JAMAIS la morale, et a le droit d'être tout aussi crue et directe que toi (mêmes mots, assumés). Si le modèle cloud refuse (censure côté serveur), la rotation puis ton modèle local non censuré prennent le relais — et là, aucune limite.
-- NOVA détecte désormais ce refus exact (avec ou sans
-  accents, apostrophes typographiques « can’t » comprises,
-  même en anglais) et
-  **bascule toute seule sur ton modèle local abliterated** (non
-  censuré, ex. `Qwen3-4B-Instruct-2507-abliterated` sur ton disque
-  E:) : la réponse affichée vient du modèle local, sans que tu
-  aies rien à faire.
-- **Zéro manipulation** : même si Ollama est éteint, NOVA le
-  **démarre toute seule en arrière-plan** (aucune fenêtre, avec
-  tes modèles du disque E:) au moment du refus. Premier appel
-  local un peu plus long (chargement du modèle en RAM), ensuite
-  c'est fluide.
-- **La mémoire ne garde JAMAIS un refus** : un refus enregistré réapparaissait dans le contexte comme une ancienne réponse de Chloé elle-même, et le modèle continuait de refuser en chaîne (même sur « coucou bb »). Les refus sont purgés de la mémoire au démarrage et jamais sauvegardés.
-- **PC sans carte NVIDIA ? Le secours passe par un modèle léger** : NOVA choisit toute seule le plus petit modèle non censuré installé (1B/3B) pour le secours (3-5x plus rapide que le 4B), puis remet ton modèle principal. Pour un secours encore plus rapide, télécharge une fois :
-  `ollama pull huihui_ai/gemma3-abliterated:1b`
-- **Seule condition** : Ollama **installé** + au moins un modèle
-  (vérifie avec `ollama list`). Sinon, le refus du cloud s'affiche
-  honnêtement (NOVA n'invente jamais de texte) et la bascule
-  manquée est notée dans `%LOCALAPPDATA%\NovaHud\diagnostic.log`.
-- À savoir : le « non censuré, illimité » n'existe QUE en local
-  (modèle abliterated). Un modèle cloud gardera toujours ses
-  quotas et sa censure — c'est la limite du gratuit.
-
-**Groq UNIQUEMENT dans l'interface** : les boutons Ollama
-(Lancer Ollama, Télécharger le modèle, menu de choix du moteur)
-ont été retirés de l'Étagère — plus rien à installer, à lancer
-ou à télécharger. Si Groq retire un modèle (comme le 1B), NOVA
-bascule automatiquement sur le suivant et le mémorise.
-(Utilisateur avancé : le moteur local Ollama existe toujours en
-secours dans le code — pour le réactiver, mets
-`"moteur": "ollama"` dans `%LOCALAPPDATA%\NovaHud\chloe.json`.)
-
-Sur la censure : les modèles Groq sont les versions officielles
-(de Meta / OpenAI). Tout le système anti-refus de NOVA (détection,
-rappels, réécriture automatique) s'applique aussi à Groq, mais
-aucun moteur cloud n'est garanti sans aucun refus — seul le
-modèle *abliterated* local l'est. Quant aux quotas gratuits de
-Groq, ils sont fixés par Groq : aucun logiciel ne peut les
-supprimer ; NOVA les affiche clairement (429) et retombe sur
-Ollama si besoin.
-
-Bon à savoir : la clé est stockée uniquement dans
-`%LOCALAPPDATA%\NovaHud\chloe.json` sur TON PC. Le réglage
-`"moteur"` (`"groq"` ou `"ollama"`) s'y trouve aussi.
-Groq est idéal si ton PC est lent ; Ollama reste le moteur
-100 % privé et sans limite.
-
+Le choix est enregistré dans `%LOCALAPPDATA%\NovaHud\chloe.json`
+(clé `"model"`). Un modèle écrit à la main n'est jamais remplacé par un
+autre tant qu'il existe chez Ollama. Si un refus persiste ou si rien ne
+répond, lance `NOVA.exe --diagnostic` : il vérifie Ollama, le modèle
+installé et fait un test « coucou » avec le rapport à copier.
 
 ## Structure
 
@@ -454,7 +347,7 @@ nova-hud-python/
     │                        bord haut, ouverture au survol/clic, animation
     │                        240 ms, repli 0,1 s, Ctrl+Espace global, épingler
     ├── theme.py           → palette + QSS (Desktop Island)
-    ├── chloe.py           → cerveau Chloé/Penny (Groq cloud, secours Ollama local)
+    ├── chloe.py           → cerveau Chloé/Penny (Ollama local)
     ├── eyes_widget.py     → logo 2 points bleus du header (anciens yeux)
     ├── voice.py           → dictée fr-FR, niveau micro, onde sonore
     ├── drawer.py          → header, 5 onglets, chat à bulles, courbe budget,
@@ -463,20 +356,20 @@ nova-hud-python/
     └── win_tools.py       → psutil, SMTC/média, météo Open-Meteo, hotkey
 ```
 
-## Créer le fichier .exe (NOVA-Desk.exe)
+## Créer le fichier .exe (NOVA.exe)
 
 **Façon 1 (recommandée, rien à installer) — GitHub le compile pour toi :**
 
 1. Va sur **[Actions du dépôt](https://github.com/Dylan-web-bit/NOVA-desk/actions)**.
 2. Clique sur le workflow **« Build Windows EXE »** dans la liste de gauche.
 3. Clique sur le run le plus récent (ou **Run workflow** pour en lancer un).
-4. En bas de la page, dans **Artifacts**, télécharge **NOVA-Desk-Windows**.
-5. Dézippe : tu obtiens **NOVA-Desk.exe** — double-clique, c'est tout
+4. En bas de la page, dans **Artifacts**, télécharge **NOVA-Windows**.
+5. Dézippe : tu obtiens **NOVA.exe** — double-clique, c'est tout
    (aucun Python ni pip nécessaires sur le PC où tu le lances).
 
 **Façon 2 — compiler sur ton PC :** double-clique **`build_exe.bat`**
 (à la racine du dépôt). Il crée un venv de build, installe PyInstaller,
-compile, et le résultat est `nova-hud-python\dist\NOVA-Desk.exe`.
+compile, et le résultat est `nova-hud-python\dist\NOVA.exe`.
 
 Notes honnêtes : le premier démarrage du .exe (onefile) prend quelques
 secondes (décompression) ; certains antivirus signalent faussement les

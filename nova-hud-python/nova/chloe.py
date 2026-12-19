@@ -43,10 +43,10 @@ from PySide6.QtCore import QThread, Signal
 # coeurs disponibles (plafonne a 8) -> reponses plus rapides.
 NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
 
-# Version du code, affichee par NOVA-Desk.exe --diagnostic :
+# Version du code, affichee par NOVA.exe --diagnostic :
 # permet de verifier que l'exe lance contient bien les
 # derniers correctifs anti-censure.
-VERSION = "1.1.2-anticensure"
+VERSION = "1.2.0-ollama-local"
 # num_predict : longueur MAXIMUM d'une reponse (elle s'arrete
 # toute seule en fin de phrase bien avant). 280 = valeur du BOT
 # d'origine (~8-10 phrases possibles). Pour l'ajuster sans toucher
@@ -82,44 +82,10 @@ MODELE_ORIGINE_BASE = "llama-3.2-3b-instruct-uncensored-gguf"
 HISTORIQUE_MAX = 40
 PREFIXES_DM = ("$", "+", "=", "&", "!")
 
-# Groq (groq.com) : cloud GRATUIT avec cle API, tres rapide
-# (puces LPU). Moteur alternatif a Ollama : coller la cle
-# gratuite dans l'Etagere (console.groq.com/keys). Limites
-# gratuites variables ; si Groq echoue, NOVA retombe seule
-# sur Ollama local.
-# Modeles legers (1B/3B) pour le secours local : sur un PC
-# SANS carte NVIDIA, ils repondent 3 a 5 fois plus vite que le
-# 4B (le 4B reste le modele principal quand Ollama est le
-# moteur principal, ex. via "moteur": "ollama").
-MODELES_LEGERS = [
-    "huihui_ai/gemma3-abliterated:1b",
-    "qwen3:1.7b-abliterated",
-    "huihui_ai/gemma3-abliterated:3b",
-    "hf.co/mradermacher/Llama-3.2-3B-Instruct-uncensored-GGUF:Q4_K_M",
-]
-
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
-# Modeles preferes Groq, dans l'ordre (le premier vivant
-# gagne). Decembre 2026 : qwen3.8-27b et minimax-m2.7 sont les
-# MOINS censurees du catalogue pour le roleplay adulte (bien
-# plus permissives que gpt-oss) -> en tete de chaine. gpt-oss
-# garde sa censure cote serveur OpenAI (aucun code ne peut la
-# retirer) : il reste apres eux en secours. llama-3.2-1b-
-# preview (retire par Groq le 14/04/2025) est SORTI de la
-# chaine (404 garanti). Les llama restent en fin (comptes
-# entreprise). Si le serveur repond 400/404, NOVA bascule
-# TOUTE SEULE sur le suivant et sauvegarde le choix dans
-# chloe.json (un seul essai rate, jamais recommence).
-GROQ_MODELES_PREFERES = [
-    "qwen/qwen3.8-27b",
-    "minimaxai/minimax-m2.7",
-    "openai/gpt-oss-20b",
-    "openai/gpt-oss-120b",
-    "llama-3.1-8b-instant",
-    "llama-3.3-70b-versatile",
-]
-GROQ_MODELE_DEFAUT = GROQ_MODELES_PREFERES[0]
+# Moteur : Ollama LOCAL uniquement. Aucun service cloud (ni Groq ni
+# OpenRouter) : le modele est celui que tu installes toi-meme avec
+# 'ollama pull <nom>' puis que tu choisis dans l'Etagere de NOVA
+# (cle "model" de chloe.json).
 
 # Emojis autorises (point 10 des personas, commun Chloé/Penny).
 # Tout autre emoji (👍, ❤, 😮‍💨...) est retire des reponses.
@@ -161,10 +127,8 @@ RAPPEL_SEC_SCENARIO = ("TON MESSAGE EST TROP SEC : INTERDIT de répondre "
 # Regle Dylan : quand le petit copain ecrit cru et explicite,
 # NOVA ne bloque JAMAIS ET ELLE AUSSI monte a son niveau : elle
 # a le droit d'etre tout aussi crue et directe, avec les memes
-# mots, en l'assumant avec envie. Sur le cloud un refus reste
-# possible (censure cote serveur) : la rotation des modeles
-# Groq puis le modele LOCAL abliterated (aucun filtre, la
-# crudite totale y est possible) prennent alors le relais.
+# mots, en l'assumant avec envie. Si le modele local refuse,
+# la reponse est rejouee avec un rappel (3 essais max).
 # Le rappel n'est injecte QUE si le message recu contient un
 # mot cru (message_explicite), pour ne jamais peser ailleurs.
 MOTS_CRUS = (
@@ -492,10 +456,25 @@ def importer_depuis_bot(chemin_bot):
     rappels = _extraire_dict(src, "RAPPELS_DM")
     fallbacks = _extraire_dict(src, "FALLBACKS_DM")
 
+    # Ne jamais ecraser le modele que tu as choisi dans NOVA, ni les
+    # autres reglages deja presents dans chloe.json.
+    try:
+        with open(_config_path(), "r", encoding="utf-8") as fh:
+            existant = json.load(fh)
+        if not isinstance(existant, dict):
+            existant = {}
+    except (OSError, ValueError):
+        existant = {}
+    if str(existant.get("model") or "").strip():
+        cfg["model"] = str(existant["model"]).strip()
+    fusion = dict(existant)
+    fusion.update(cfg)
+    cfg = fusion
+
     if not cfg["model"]:
         raise ValueError(
             "Modèle Ollama introuvable dans ce fichier "
-            "(cherche OLLAMA_MODEL).")
+            "(cherche OLLAMA_MODEL) : choisis ton modele dans l'Etagere.")
     if not dm_prompt and not scenario_prompt:
         raise ValueError(
             "Prompts Chloé/Penny introuvables (cherche "
@@ -537,16 +516,12 @@ def _retirer_think(contenu):
 
 
 class ChloeBrain(object):
-    """Appelle le modele choisi (Ollama local ou Groq cloud)
-    avec les personas importes."""
+    """Appelle le modele Ollama local choisi avec les personas importes."""
 
     def __init__(self):
         self.config = self._charger(_config_path(),
                                     {"host": "http://127.0.0.1:11434",
-                                     "model": "", "actif": True,
-                                     "moteur": "",
-                                     "groq_api_key": "",
-                                     "groq_model": ""})
+                                     "model": "", "actif": True})
         self.personas = self._charger(_personas_path(), {})
         self.history = {"dm": [], "scenario": []}
         self._charger_historique()
@@ -563,25 +538,9 @@ class ChloeBrain(object):
         except (OSError, ValueError):
             return dict(defaut)
 
-    # ------------- moteur (Ollama local / Groq cloud) ----------
-    def _moteur_config(self):
-        """Moteur choisi dans chloe.json ('moteur': groq/ollama).
-        Aucun choix ecrit : Groq des qu'une cle API existe
-        (fonctionne SANS Ollama installe), sinon Ollama local."""
-        m = str(self.config.get("moteur") or "").strip().lower()
-        if m in ("groq", "ollama"):
-            return m
-        return "groq" if self._groq_cle() else "ollama"
-
-    def _groq_cle(self):
-        """Cle API Groq collee dans l'Etagere ('' si absente)."""
-        return str(self.config.get("groq_api_key") or "").strip()
-
+    # ------------- moteur : Ollama local uniquement ----------
     def _moteur(self):
-        """Moteur effectif : Groq exige une cle, sinon repli
-        automatique sur Ollama local."""
-        if self._moteur_config() == "groq" and self._groq_cle():
-            return "groq"
+        """Toujours 'ollama' (aucun moteur cloud)."""
         return "ollama"
 
     @property
@@ -589,9 +548,6 @@ class ChloeBrain(object):
         if not (self.config.get("actif")
                 and self.personas.get("dm_prompt") and requests):
             return False
-        if self._moteur_config() == "groq":
-            # Groq : rien a telecharger, seule la cle compte.
-            return bool(self._groq_cle())
         return bool(self.config.get("model"))
 
     @property
@@ -611,20 +567,9 @@ class ChloeBrain(object):
             pass
 
     def ping(self):
-        """True si le moteur IA repond (Groq cloud ou Ollama)."""
+        """True si le serveur Ollama local repond."""
         if not requests:
             return False
-        if self._moteur_config() == "groq":
-            cle = self._groq_cle()
-            if not cle:
-                return False
-            try:
-                r = requests.get(GROQ_MODELS_URL, timeout=4,
-                                 headers={"Authorization":
-                                          "Bearer " + cle})
-                return r.status_code == 200
-            except Exception:
-                return False
         try:
             r = requests.get(str(self.config.get("host") or "").rstrip("/")
                              + "/api/tags", timeout=2)
@@ -762,8 +707,6 @@ class ChloeBrain(object):
     def _chat(self, messages):
         if not requests:
             raise ConnectionError("Le module requests est absent")
-        if self._moteur() == "groq":
-            return self._chat_groq(messages)
         try:
             return self._chat_brut(messages)
         except requests.HTTPError as e:
@@ -852,140 +795,6 @@ class ChloeBrain(object):
             raise ValueError("Réponse Ollama vide")
         return contenu
 
-    # ---------------- Groq (cloud gratuit) ----------------
-    def _chat_groq(self, messages):
-        """Appel Groq avec bascule automatique sur le modele
-        preferentiel suivant quand Groq refuse celui configure
-        (modeles retires par Groq, ex. llama-3.2-1b-preview)."""
-        essais = 0
-        essais_vide = 0
-        deja = []
-        while True:
-            try:
-                return self._chat_groq_brut(messages)
-            except requests.HTTPError as e:
-                statut = getattr(getattr(e, "response", None),
-                                 "status_code", None)
-                if statut == 401:
-                    raise RuntimeError(
-                        "Groq : cle API refusee (401) - recolle ta "
-                        "cle gratuite de console.groq.com/keys dans "
-                        "l'Etagere")
-                if statut == 429:
-                    raise RuntimeError(
-                        "Groq : limite gratuite atteinte (429), "
-                        "reessaie dans quelques minutes ou repasse "
-                        "en Ollama local dans l'Etagere")
-                if statut in (400, 404) \
-                        and essais < len(GROQ_MODELES_PREFERES):
-                    actuel = (str(self.config.get("groq_model")
-                                  or "").strip()
-                              or GROQ_MODELE_DEFAUT)
-                    deja.append(actuel.lower())
-                    suivant = ""
-                    for m in GROQ_MODELES_PREFERES:
-                        if m.lower() not in deja:
-                            suivant = m
-                            break
-                    if suivant:
-                        # Modele retire/inconnu : le suivant de la
-                        # liste, sauvegarde (plus jamais re-essayé).
-                        self.config["groq_model"] = suivant
-                        self._sauver_config()
-                        essais += 1
-                        continue
-                raise RuntimeError(
-                    "Groq : modele '{}' refuse ({}) - mets "
-                    "'groq_model' sur un modele actuel de "
-                    "console.groq.com/docs/models".format(
-                        str(self.config.get("groq_model") or "")
-                        .strip() or GROQ_MODELE_DEFAUT, statut))
-            except ValueError:
-                # Reponse vide : un deuxieme essai, puis bascule
-                # vers le modele suivant (un raisonneur qui depense
-                # tous ses tokens ne rend jamais de texte).
-                essais_vide += 1
-                if essais_vide == 1:
-                    continue
-                actuel = (str(self.config.get("groq_model") or "")
-                          .strip() or GROQ_MODELE_DEFAUT)
-                deja.append(actuel.lower())
-                suivant = ""
-                for m in GROQ_MODELES_PREFERES:
-                    if m.lower() not in deja:
-                        suivant = m
-                        break
-                if suivant and essais < len(GROQ_MODELES_PREFERES):
-                    self.config["groq_model"] = suivant
-                    self._sauver_config()
-                    essais += 1
-                    essais_vide = 0
-                    continue
-                raise RuntimeError(
-                    "Groq : le modele '{}' renvoie une reponse "
-                    "vide - reessaie dans quelques secondes ou "
-                    "change 'groq_model' dans chloe.json".format(
-                        actuel))
-
-    def _chat_groq_brut(self, messages, max_tokens=None):
-        cle = self._groq_cle()
-        if not cle:
-            raise RuntimeError(
-                "Groq : cle API manquante - colle ta cle gratuite "
-                "de console.groq.com/keys dans l'Etagere "
-                "(MOTEUR IA)")
-        model = (str(self.config.get("groq_model") or "").strip()
-                 or GROQ_MODELE_DEFAUT)
-        # temperature / num_predict de OPTIONS_CHAT (overrides
-        # chloe.json compris). Pas de keep_alive, num_ctx,
-        # num_thread : c'est du cloud, rien a regler cote serveur.
-        options = dict(OPTIONS_CHAT)
-        np = self.config.get("num_predict")
-        if isinstance(np, int) and 16 <= np <= 2048:
-            options["num_predict"] = np
-        tp = self.config.get("temperature")
-        if isinstance(tp, (int, float)) and 0.1 <= tp <= 1.5:
-            options["temperature"] = tp
-        nb_tokens = options["num_predict"]
-        # qwen3.8-27b raisonne aussi (mode thinking chez Groq,
-        # effort reglable) : meme traitement que gpt-oss.
-        est_gptoss = (model.lower().startswith("openai/gpt-oss")
-                      or "qwen" in model.lower())
-        if est_gptoss:
-            # Modeles raisonneurs : leur reflexion consomme des
-            # tokens de reponse -> longueur generee d'office.
-            nb_tokens = max(nb_tokens, 1024)
-        payload = {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "temperature": options["temperature"],
-            "max_tokens": max_tokens or nb_tokens,
-        }
-        if est_gptoss:
-            # Groq n'accepte QUE low/medium/high sur ces modeles
-            # (400 sinon, verifie le 19/11/2026) : "low" = reflexion
-            # minimale, presque tous les tokens vont a la reponse.
-            payload["reasoning_effort"] = "low"
-        r = requests.post(GROQ_URL, json=payload, timeout=180,
-                          headers={"Authorization": "Bearer " + cle})
-        r.raise_for_status()
-        data = r.json()
-        choix = data.get("choices") or [{}]
-        contenu = ((choix[0].get("message") or {}).get("content")
-                   or "")
-        fin = str(choix[0].get("finish_reason") or "")
-        if isinstance(contenu, str):
-            contenu = _retirer_think(contenu)
-        if not contenu and fin == "length" and max_tokens is None:
-            # Le modele a tout depense avant d'ecrire (reflexion)
-            # : on relance UNE fois avec une longueur doublee.
-            return self._chat_groq_brut(messages,
-                                        max_tokens=nb_tokens * 2)
-        if not contenu:
-            raise ValueError("Réponse Groq vide")
-        return contenu
-
     def _journal_diagnostic(self, voie, raison, tentative):
         """Trace les reponses rejetees (quand un repli est utilise)
         dans %LOCALAPPDATA%/NovaHud/diagnostic.log : indispensable
@@ -1056,97 +865,6 @@ class ChloeBrain(object):
             return bool(r.json().get("models"))
         except Exception:
             return False
-
-    def _modele_local_leger(self, noms):
-        """Sur un PC sans GPU, un modele 1B/3B repond 3 a 5 fois
-        plus vite que le 4B. Retourne le modele leger installe
-        prefere, sinon le plus petit modele non cense installe,
-        sinon None (resoudre_modele prendra le relais)."""
-        for cand in MODELES_LEGERS:
-            base = cand.split(":")[0].lower()
-            for n in noms:
-                if n.lower().startswith(base):
-                    return n
-        petits = sorted(
-            (n for n in noms
-             if "abliterated" in n.lower()
-             or "uncensored" in n.lower()),
-            key=len)
-        return petits[0] if petits else None
-
-    def _reponse_locale_si_refus(self, messages, voie="dm"):
-        """Anti-censure, GROQ D'ABORD : (1) les AUTRES modeles Groq
-        sont essayes avec le rappel anti-refus (llama refuse
-        souvent moins que gpt-oss), (2) seulement si TOUS les
-        modeles Groq refusent, bascule sur le modele LOCAL
-        abliterated (non censure) installe dans Ollama. Retourne
-        la reponse, ou None si rien ne repond : JAMAIS de texte
-        invente a la place. Chaque etape est tracee dans
-        diagnostic.log."""
-        if self._moteur() != "groq":
-            return None
-        # 1) Rotation des AUTRES modeles Groq : le refus de gpt-oss
-        # ne veut pas dire que llama refusera. Le modele qui
-        # repond devient le modele par defaut (memorise).
-        original = str(self.config.get("groq_model")
-                       or GROQ_MODELE_DEFAUT)
-        for modele in GROQ_MODELES_PREFERES:
-            if modele.lower() == original.lower():
-                continue
-            self.config["groq_model"] = modele
-            try:
-                rep = self._chat_groq_brut(messages)
-            except Exception:
-                continue
-            if rep and not est_refus(rep):
-                self._sauver_config()
-                self._journal_diagnostic(
-                    voie, "refus cloud -> modele groq suivant ("
-                    + modele + ")", rep)
-                return nettoyage_reponse(rep)
-        self.config["groq_model"] = original
-        self._journal_diagnostic(
-            voie, "refus cloud : tous les modeles groq refusent", "")
-        # 2) Bascule locale non censuree.
-        joignable = self._ollama_joignable()
-        if not joignable:
-            # Ollama eteint (cas Groq uniquement, personne ne le
-            # lance a la main) : demarrage silencieux pour que la
-            # bascule anti-censure marche toujours.
-            joignable = self._demarrer_ollama()
-        if not joignable:
-            self._journal_diagnostic(
-                voie, "bascule locale impossible : ollama absent "
-                      "ou non demarrable", "")
-            return None
-        noms = self._noms_modeles()
-        if not noms:
-            self._journal_diagnostic(
-                voie, "bascule locale impossible : aucun modele "
-                      "installe chez Ollama", "")
-            return None
-        # PC sans GPU : un modele leger (1B/3B) rend le secours
-        # 3 a 5 fois plus rapide. Le modele principal n'est pas
-        # change durablement (restaure apres l'appel).
-        avant = str(self.config.get("model") or "")
-        leger = self._modele_local_leger(noms)
-        if leger:
-            self.config["model"] = leger
-        elif not self.resoudre_modele(noms):
-            self._journal_diagnostic(
-                voie, "bascule locale impossible : aucun modele "
-                      "compatible chez Ollama", "")
-            self.config["model"] = avant
-            return None
-        try:
-            return nettoyage_reponse(self._chat_brut(messages))
-        except Exception as e:
-            self._journal_diagnostic(
-                voie, "bascule locale en erreur : "
-                + str(e).replace("\n", " ")[:120], "")
-            return None
-        finally:
-            self.config["model"] = avant
 
     def ask(self, text, mode="dm"):
         """Retourne (tag, reponse). Leve une exception si Ollama
@@ -1219,17 +937,6 @@ class ChloeBrain(object):
                 "aucune reponse du modele apres les 3 essais")
         if est_refus(reponse):
             self._journal_diagnostic("dm", "refus persistant", reponse)
-            # Anti-censure : le modele cloud refuse (gpt-oss est
-            # censure cote serveur, aucun code ne peut l'eviter).
-            # Bascule automatique et silencieuse vers le modele
-            # LOCAL non censure (abliterated) installe dans Ollama.
-            locale = self._reponse_locale_si_refus(messages,
-                                                   "dm")
-            if locale:
-                self._journal_diagnostic(
-                    "dm", "refus cloud -> reponse locale non censuree",
-                    locale)
-                reponse = locale
         elif confusion_genre(reponse):
             self._journal_diagnostic("dm", "confusion genre", reponse)
         elif question_absurde(reponse):
@@ -1310,19 +1017,6 @@ class ChloeBrain(object):
         if est_refus(reponse):
             self._journal_diagnostic("scenario", "refus persistant",
                                      reponse)
-            # Anti-censure : bascule automatique vers le modele
-            # LOCAL non censure (abliterated) si Ollama est la.
-            locale = self._reponse_locale_si_refus(messages,
-                                                   "scenario")
-            if locale:
-                self._journal_diagnostic(
-                    "scenario",
-                    "refus cloud -> reponse locale non censuree",
-                    locale)
-                reponse = locale.replace('ma bite', 'ta bite') \
-                    .replace('ma queue', 'ta queue') \
-                    .replace('mon p\u00e9nis', 'ton p\u00e9nis') \
-                    .replace('ta chatte', 'ma chatte')
         elif message_trop_sec(reponse):
             self._journal_diagnostic("scenario", "trop sec", reponse)
         elif confusion_genre(reponse):
@@ -1353,50 +1047,28 @@ class ChloeBrain(object):
 
 
 # ------------------------------------------------------------
-# Diagnostic anti-censure (NOVA-Desk.exe --diagnostic)
+# Diagnostic Ollama local (NOVA.exe --diagnostic)
 # ------------------------------------------------------------
 def diagnostic_systeme(brain=None):
-    """Verifie etape par etape la chaine anti-censure : cle Groq,
-    ping, test 'coucou' sur le cloud, ollama.exe trouve, serveur
-    joignable (demarrage silencieux si besoin), modeles installes,
-    test local 'coucou', refus restant en memoire. Retourne le
-    rapport texte (affiche + sauvegarde par main.py)."""
+    """Verifie etape par etape la chaine Ollama locale : ollama.exe
+    trouve, serveur joignable (demarrage silencieux si besoin),
+    modeles installes, modele choisi, test 'coucou', refus restant
+    en memoire. Retourne le rapport texte (affiche + sauvegarde
+    par main.py)."""
     brain = brain or ChloeBrain()
-    lignes = ["=== NOVA DESK - diagnostic anti-censure ==="]
+    lignes = ["=== NOVA DESK - diagnostic Ollama local ==="]
     aj = lignes.append
     aj("date : " + time.strftime("%Y-%m-%d %H:%M:%S"))
     aj("version du code : " + VERSION)
     aj("python : " + sys.version.split()[0])
     aj("")
     aj("--- configuration (chloe.json) ---")
-    cle = brain._groq_cle()
-    aj("cle Groq : " + ((cle[:6] + "...") if cle else "ABSENTE"))
-    aj("moteur ecrit : " + str(brain.config.get("moteur") or "(auto)"))
-    aj("moteur effectif : " + brain._moteur())
-    aj("groq_model : "
-       + str(brain.config.get("groq_model") or "(defaut)"))
-    aj("model local : " + str(brain.config.get("model") or "(vide)"))
+    aj("model choisi : " + str(brain.config.get("model") or "(vide)"))
     aj("host : " + str(brain.config.get("host") or ""))
+    aj("personas importes : "
+       + ("oui" if brain.personas.get("dm_prompt") else "NON"))
     aj("")
-    aj("--- Groq (cloud) ---")
-    if not cle:
-        aj("PAS de cle -> pas de test possible")
-    else:
-        try:
-            ping_groq = brain.ping()
-            aj("ping : " + ("OK" if ping_groq
-                            else "ECHEC (cle invalide ou reseau)"))
-        except Exception as e:
-            aj("ping : ERREUR " + repr(e)[:100])
-        try:
-            rep = brain._chat_groq_brut(
-                [{"role": "user", "content": "coucou"}])
-            aj("test 'coucou' -> " + repr(rep)[:140])
-            aj("refus ? " + ("OUI" if est_refus(rep) else "non"))
-        except Exception as e:
-            aj("test 'coucou' : ERREUR " + repr(e)[:140])
-    aj("")
-    aj("--- Ollama (secours local non censure) ---")
+    aj("--- Ollama (local) ---")
     exe = _trouver_ollama()
     aj("ollama.exe : " + (exe or "INTROUVABLE (pas installe ?)"))
     joignable = brain._ollama_joignable()
@@ -1407,7 +1079,7 @@ def diagnostic_systeme(brain=None):
         aj("demarrage : " + ("OK" if joignable else "ECHEC"))
     noms = brain._noms_modeles()
     aj("modeles installes : "
-       + (", ".join(noms) if noms else "AUCUN"))
+       + (", ".join(noms) if noms else "AUCUN (ollama pull <nom>)"))
     if noms:
         avant = str(brain.config.get("model") or "")
         if brain.resoudre_modele(noms):
@@ -1418,11 +1090,10 @@ def diagnostic_systeme(brain=None):
             try:
                 rep = brain._chat_brut(
                     [{"role": "user", "content": "coucou"}])
-                aj("test local 'coucou' -> " + repr(rep)[:140])
-                aj("refus local ? "
-                   + ("OUI" if est_refus(rep) else "non"))
+                aj("test 'coucou' -> " + repr(rep)[:140])
+                aj("refus ? " + ("OUI" if est_refus(rep) else "non"))
             except Exception as e:
-                aj("test local : ERREUR " + repr(e)[:160])
+                aj("test : ERREUR " + repr(e)[:160])
         else:
             aj("modele resolu : IMPOSSIBLE (aucun compatible)")
     aj("")
@@ -1477,10 +1148,6 @@ class WarmupWorker(QThread):
     def run(self):
         if requests is None:
             self.ready.emit(False)
-            return
-        if self._brain._moteur() == "groq":
-            # Groq : rien a charger en RAM (cloud), pret direct.
-            self.ready.emit(True)
             return
         model = str(self._brain.config.get("model") or "")
         host = str(self._brain.config.get("host") or "").rstrip("/")
@@ -1556,7 +1223,7 @@ def dire_texte(texte):
 
 def _cmd_voix(texte):
     """Commande qui lance la voix dans un processus isole :
-    - exe PyInstaller : NOVA-Desk.exe --dire <texte>
+    - exe PyInstaller : NOVA.exe --dire <texte>
     - dev : python main.py --dire <texte>
     """
     if getattr(sys, "frozen", False):

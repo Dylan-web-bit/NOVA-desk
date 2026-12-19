@@ -1,9 +1,9 @@
 @echo off
 rem ============================================================
-rem NOVA DESK - build_exe.bat : cree NOVA-Desk.exe sur TON PC
+rem NOVA DESK - build_exe.bat : cree NOVA.exe sur TON PC
 rem (si tu preferes compiler en local au lieu de GitHub Actions)
 rem Double-clic simplement. Le resultat est :
-rem   dist\NOVA-Desk.exe
+rem   dist\NOVA.exe
 rem ============================================================
 setlocal
 set "HERE=%~dp0"
@@ -21,7 +21,7 @@ pip install -r "%HERE%nova-hud-python\requirements.txt" pyinstaller || goto :err
 
 echo === 3/4 : compilation PyInstaller (2 a 5 minutes) ===
 cd /d "%HERE%nova-hud-python"
-pyinstaller --noconfirm --clean --onefile --windowed --name "NOVA-Desk" ^
+pyinstaller --noconfirm --clean --onefile --windowed --name "NOVA" ^
   --icon "assets\NOVA.ico" ^
   --add-data "assets\NOVA.ico;assets" ^
   --collect-all speech_recognition ^
@@ -35,7 +35,7 @@ pyinstaller --noconfirm --clean --onefile --windowed --name "NOVA-Desk" ^
 
 echo === 4/4 : termine ===
 echo.
-echo   NOVA-Desk.exe est pret ici : %HERE%nova-hud-python\dist\NOVA-Desk.exe
+echo   NOVA.exe est pret ici : %HERE%nova-hud-python\dist\NOVA.exe
 echo.
 pause
 exit /b 0

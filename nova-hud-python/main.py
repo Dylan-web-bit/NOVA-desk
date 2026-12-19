@@ -6,7 +6,7 @@
 # en tiroir 560x288 colle au bord haut, avec 5 onglets
 # (Home, Systeme, Budget, Etagere, NOVA).
 # Lancement : python main.py
-# Voix isolee : NOVA-Desk.exe --dire "texte" (processus separe,
+# Voix isolee : NOVA.exe --dire "texte" (processus separe,
 # utilise par TtsWorker : un plantage de la voix ne peut pas
 # fermer NOVA).
 # ============================================================
@@ -44,7 +44,7 @@ def _crash_log():
 
 
 def _mode_voix():
-    """NOVA-Desk.exe --dire "texte" : prononce le texte puis quitte.
+    """NOVA.exe --dire "texte" : prononce le texte puis quitte.
     La voix tourne ainsi dans un processus isole : si le moteur
     Windows SAPI5 plante, l'interface NOVA n'est pas touchee.
     Retourne True si le mode voix etait demande."""
@@ -59,8 +59,8 @@ def _mode_voix():
 
 
 def _mode_diagnostic():
-    """NOVA-Desk.exe --diagnostic : verifie la chaine anti-censure
-    (Groq + Ollama local) etape par etape, affiche le rapport dans
+    """NOVA.exe --diagnostic : verifie la chaine Ollama locale
+    (Ollama local) etape par etape, affiche le rapport dans
     une fenetre (texte selectionnable a copier) et le sauvegarde
     dans %LOCALAPPDATA%/NovaHud/diagnostic_systeme.log."""
     if "--diagnostic" not in sys.argv:
@@ -88,7 +88,7 @@ def _mode_diagnostic():
     except OSError:
         pass
     box = QMessageBox()
-    box.setWindowTitle("NOVA - Diagnostic anti-censure")
+    box.setWindowTitle("NOVA - Diagnostic Ollama local")
     box.setText("Selectionne tout le texte ci-dessous (Ctrl+A) "
                 "et copie-le (Ctrl+C), puis envoie-le :\n\n"
                 + rapport)

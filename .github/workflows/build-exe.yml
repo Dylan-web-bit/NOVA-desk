@@ -1,6 +1,6 @@
 # ============================================================
 # NOVA DESK - Build Windows .exe automatique (GitHub Actions)
-# Compile NOVA-Desk.exe avec PyInstaller sur un vrai runner
+# Compile NOVA.exe avec PyInstaller sur un vrai runner
 # Windows, a chaque push sur main (et a la demande).
 # Le fichier est telechargeable dans :
 #   Actions -> dernier run "Build Windows EXE" -> Artifacts
@@ -31,11 +31,11 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Compiler NOVA-Desk.exe
+      - name: Compiler NOVA.exe
         working-directory: nova-hud-python
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed
-          --name "NOVA-Desk"
+          --name "NOVA"
           --icon "assets\NOVA.ico"
           --add-data "assets\NOVA.ico;assets"
           --collect-all speech_recognition
@@ -52,11 +52,11 @@ jobs:
         shell: pwsh
         run: |
           Get-ChildItem dist
-          if (-not (Test-Path "dist\NOVA-Desk.exe")) { throw "NOVA-Desk.exe manquant" }
+          if (-not (Test-Path "dist\NOVA.exe")) { throw "NOVA.exe manquant" }
 
       - name: Publier l'artefact
         uses: actions/upload-artifact@v4
         with:
-          name: NOVA-Desk-Windows
-          path: nova-hud-python/dist/NOVA-Desk.exe
+          name: NOVA-Windows
+          path: nova-hud-python/dist/NOVA.exe
           if-no-files-found: error
