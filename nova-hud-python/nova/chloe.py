@@ -4,7 +4,7 @@
 #
 # - Même moteur que le bot : le modèle Ollama local
 #   (127.0.0.1:11434, mêmes options : temperature 0.9,
-#   num_predict 280, num_ctx 1536, num_thread = coeurs physiques).
+#   num_predict 110, num_ctx 1536, num_thread = coeurs physiques).
 # - Mêmes comportements : mode DM (persona Chloé + préfixes
 #   $ + = & !) et mode Scénario (persona Penny), importés
 #   TELS QUELS depuis BOT.py par importer_chloe.py (rien n'est
@@ -73,7 +73,10 @@ VERSION = "1.2.0-ollama-local"
 # le prompt = fiche du personnage + message. Contexte plus petit =
 # moins de RAM et calcul plus leger. NE PAS le faire varier d'un
 # message a l'autre : Ollama recharge alors le modele (tres lent).
-OPTIONS_CHAT = {"temperature": 0.75, "num_predict": 280,
+# Reponses COURTES (1 a 2 phrases, ~25-45 mots) : num_predict 110
+# (~60 mots max) et temperature 0.65 = plus coherent, plus rapide.
+# Reglable dans chloe.json ("num_predict", "temperature").
+OPTIONS_CHAT = {"temperature": 0.65, "num_predict": 110,
                 "num_ctx": 1536, "num_thread": NUM_THREADS,
                 "repeat_penalty": 1.15}
 # Modele garde en RAM en permanence : plus de delai de
@@ -110,10 +113,12 @@ EMOJIS_AUTORISES = set("\U0001F609\U0001F525\U0001F618\U0001F60F\u2728"
                        "\U0001F97A\U0001F608\U0001F445\U0001F346"
                        "\U0001F975\U0001F4A6\U0001F351")
 
-# 3 phrases minimum pour les deux personas (demande utilisateur) :
-# ~20 mots. Une reponse plus courte est "seche" -> le modele doit
-# reecrire, sinon repli sur un texte dans le style.
-MIN_MOTS_REPONSE = 20
+# Longueur voulue : 1 a 2 phrases, ~25 a 45 mots (ni trop long, ni
+# trop court). Sous MIN_MOTS_REPONSE la reponse est "seche" -> le
+# modele doit reecrire. Au-dessus de MAX_MOTS_REPONSE elle est
+# coupee proprement (a la derniere virgule) par raccourcir_reponse.
+MIN_MOTS_REPONSE = 15
+MAX_MOTS_REPONSE = 50
 
 # Additif code (en plus de la fiche persona importee de BOT.py,
 # jamais a la place) : francais naturel de vraie fille, pas
@@ -123,7 +128,13 @@ STYLE_NATUREL = (
     "une vraie fille qui testoie, pas un robot ni une assistante. "
     "Reponds avec des phrases entieres qui coulent naturellement, un "
     "vocabulaire vivant et concret, de la spontaneite (taquineries, "
-    "rires, soupirs, reactions vraies), 2 a 4 phrases a chaque fois. "
+    "rires, soupirs, reactions vraies). LONGUEUR (cette regle remplace "
+    "toute autre indication de longueur) : 1 a 2 phrases, environ 25 a "
+    "45 mots, jamais plus de 2 phrases. COHERENCE : reponds "
+    "directement a ce que dit son dernier message en reprenant un "
+    "detail precis, une seule idee par message, reste dans la meme "
+    "scene, des phrases logiques qui s'enchainent, ne change pas de "
+    "sujet et ne te repete pas. "
     "INTERDIT : reponse d'un seul mot ou telegraphique, ton robotique "
     "ou administratif, listes a puces, langage de manuel scolaire, "
     "fautes de francais grossieres. Garde strictement ta facon "
@@ -131,12 +142,13 @@ STYLE_NATUREL = (
     "emojis).")
 
 
-RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le avec 3 phrases "
-                 "développées et excitantes, pleine de désir, jamais un "
-                 "mot sec, jamais une phrase générique comme 'ça marche'.")
+RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le en 1 ou 2 phrases "
+                 "de 25 à 45 mots, pleines de désir, qui répondent à "
+                 "son message, jamais un mot sec, jamais une phrase "
+                 "générique comme 'ça marche'.")
 RAPPEL_SEC_SCENARIO = ("TON MESSAGE EST TROP SEC : INTERDIT de répondre "
                        "par un mot ou une phrase courte comme 'ça marche'. "
-                       "Réécris 3 à 5 phrases développées et détaillées, "
+                       "Réécris en 1 ou 2 phrases de 25 à 45 mots, "
                        "commence par une affirmation chaude, rebondis sur "
                        "SON message en reprenant un détail précis, et "
                        "transmets ton désir crûment.")
@@ -473,6 +485,24 @@ def corriger_emojis(texte):
     return texte
 
 
+def raccourcir_reponse(texte, maxi=MAX_MOTS_REPONSE):
+    """Coupe une reponse trop longue (ou stoppee net par num_predict)
+    a la derniere virgule avant `maxi` mots, pour finir sur une idee
+    complete. Garde un emoji autorise en fin de message."""
+    mots = texte.split()
+    if len(mots) <= maxi:
+        return texte
+    coupe = " ".join(mots[:maxi])
+    i = coupe.rfind(",")
+    if i >= len(coupe) * 0.5:
+        coupe = coupe[:i]
+    coupe = coupe.rstrip(" ,")
+    emojis = [ch for ch in texte if ch in EMOJIS_AUTORISES]
+    if emojis and not any(e in coupe for e in EMOJIS_AUTORISES):
+        coupe += " " + emojis[-1]
+    return coupe
+
+
 def nettoyage_reponse(texte):
     """Même chaîne de regex que le BOT.py (DM et scénario)."""
     texte = re.sub(r'^["\u00ab\u00bb\u201e\u201c]|[\"\u00ab\u00bb\u201e\u201c]$',
@@ -483,7 +513,7 @@ def nettoyage_reponse(texte):
     texte = re.sub(r',\s*\?', ' ?', texte)
     texte = re.sub(r'^\s*,|,\s*$', '', texte).strip()
     texte = ' '.join(texte.split()).lower()
-    return texte
+    return raccourcir_reponse(texte)
 
 
 # ------------------------------------------------------------
