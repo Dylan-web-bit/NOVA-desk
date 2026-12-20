@@ -253,6 +253,41 @@ def dossier_modeles(config=None):
     return existants[0] if existants else None
 
 
+def _dossier_defaut():
+    """Dossier des modeles d'Ollama quand aucune variable n'est definie."""
+    return os.path.join(os.path.expanduser("~"), ".ollama", "models")
+
+
+def _chemin_manifest(modele):
+    """Chemin relatif du manifest d'un modele dans 'manifests'.
+    'nom:tag' -> registry.ollama.ai/library/nom/tag ;
+    'hf.co/u/depot:Q4' -> hf.co/u/depot/Q4."""
+    nom, _, tag = str(modele or "").strip().partition(":")
+    tag = tag or "latest"
+    parts = [x for x in nom.split("/") if x]
+    if not parts:
+        return None
+    if len(parts) > 1 and "." in parts[0]:
+        hote, reste = parts[0], parts[1:]
+    else:
+        hote = "registry.ollama.ai"
+        reste = parts if len(parts) > 1 else ["library"] + parts
+    return os.path.join(hote, *(reste + [tag]))
+
+
+def dossier_du_modele(modele, config=None):
+    """Dossier qui contient REELLEMENT le manifest de ce modele :
+    d'abord le dossier choisi (D:\\OllamaModels...), puis le dossier
+    par defaut sur C:. None si le modele n'est dans aucun."""
+    rel = _chemin_manifest(modele)
+    if not rel:
+        return None
+    for d in (dossier_modeles(config), _dossier_defaut()):
+        if d and os.path.isfile(os.path.join(d, "manifests", rel)):
+            return d
+    return None
+
+
 def _config_dir():
     base = os.environ.get("LOCALAPPDATA")
     if base:
@@ -915,17 +950,27 @@ class ChloeBrain(object):
         except OSError:
             pass
 
-    def _env_ollama_local(self):
+    def _env_ollama_local(self, cible=None):
         """Environnement pour demarrer Ollama en silence : reglages
-        de vitesse + dossier de modeles sur le disque qui a de la
-        place (E:\\OllamaModels...)."""
+        de vitesse + dossier de modeles. Le dossier est celui qui
+        contient VRAIMENT le modele choisi (D:\\OllamaModels, sinon
+        C:\\Users\\...\\.ollama\\models) : on ne force jamais un
+        dossier vide."""
         env = dict(os.environ)
         env.setdefault("OLLAMA_FLASH_ATTENTION", "1")
         env.setdefault("OLLAMA_KV_CACHE_TYPE", "q8_0")
         env.setdefault("OLLAMA_KEEP_ALIVE", "-1")
-        dossier = dossier_modeles(self.config)
-        if dossier:
-            env["OLLAMA_MODELS"] = dossier
+        if cible is None:
+            cible = dossier_du_modele(self.config.get("model"),
+                                      self.config)
+        if cible is None:
+            cible = dossier_modeles(self.config)    # 1er telechargement
+        if cible:
+            defaut = os.path.normcase(os.path.abspath(_dossier_defaut()))
+            if os.path.normcase(os.path.abspath(cible)) == defaut:
+                env.pop("OLLAMA_MODELS", None)      # dossier par defaut
+            else:
+                env["OLLAMA_MODELS"] = cible
         return env
 
     def _serveur_repond(self):
@@ -957,19 +1002,20 @@ class ChloeBrain(object):
         SANS la variable OLLAMA_MODELS : il cherche les modeles sur C:
         et ne voit pas ceux du disque D: ('ollama list' vide). Si le
         modele choisi n'est pas vu alors qu'un dossier de modeles
-        existe, on relance Ollama sur ce dossier. Une seule fois par
-        lancement de NOVA. True si Ollama a ete relance."""
+        existe, on relance Ollama sur le dossier qui contient reellement
+        le modele (D:\\OllamaModels ou le dossier par defaut sur C:).
+        Une seule fois par lancement de NOVA. True si relance."""
         global _RELANCE_FAITE
         if _RELANCE_FAITE:
             return False
-        modele = str(self.config.get("model") or "").strip().lower()
-        dossier = dossier_modeles(self.config)
-        if not modele or not dossier or not os.path.isdir(
-                os.path.join(dossier, "manifests")):
+        modele = str(self.config.get("model") or "").strip()
+        cible = dossier_du_modele(modele, self.config)
+        if not modele or not cible:
             return False
         if not self._serveur_repond():
             return False        # eteint : _demarrer_ollama s'en charge
-        if any(n.lower() == modele for n in self._noms_modeles()):
+        if any(n.lower() == modele.lower()
+               for n in self._noms_modeles()):
             return False        # deja visible : rien a faire
         exe = _trouver_ollama()
         if not exe:
@@ -977,14 +1023,14 @@ class ChloeBrain(object):
         _RELANCE_FAITE = True
         self._arreter_ollama()
         time.sleep(1.5)
-        self._lancer_serve(exe)
+        self._lancer_serve(exe, cible)
         for _ in range(30):
             time.sleep(0.5)
             if self._noms_modeles():
                 break
         return True
 
-    def _lancer_serve(self, exe):
+    def _lancer_serve(self, exe, cible=None):
         try:
             kw = {}
             if os.name == "nt":
@@ -994,7 +1040,7 @@ class ChloeBrain(object):
                 # fenetre noire qui clignotait.
                 kw["creationflags"] = 0x08000000 | 0x00000200
             subprocess.Popen([exe, "serve"],
-                             env=self._env_ollama_local(),
+                             env=self._env_ollama_local(cible),
                              stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, **kw)
             return True
@@ -1241,8 +1287,11 @@ def diagnostic_systeme(brain=None):
         aj("tentative de demarrage silencieux (jusqu'a 10 s)...")
         joignable = brain._demarrer_ollama()
         aj("demarrage : " + ("OK" if joignable else "ECHEC"))
-    aj("dossier des modeles : "
+    aj("dossier des modeles choisi : "
        + (dossier_modeles(brain.config) or "(aucun : dossier par defaut)"))
+    aj("dossier qui contient le modele : "
+       + (dossier_du_modele(brain.config.get("model"), brain.config)
+          or "INTROUVABLE (ni sur D:, ni dans " + _dossier_defaut() + ")"))
     if brain.aligner_sur_dossier():
         aj("Ollama etait ouvert sans ce dossier : RELANCE dessus")
     noms = brain._noms_modeles()
