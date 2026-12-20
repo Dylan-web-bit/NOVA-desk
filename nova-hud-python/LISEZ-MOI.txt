@@ -11,6 +11,12 @@ NOVA - mode d'emploi rapide
    - dans un terminal : ollama pull <nom-du-modele>
      (liste de tes modeles : ollama list)
 
+   Modeles sur un autre disque : NOVA detecte un dossier D:\OllamaModels
+   (ou E:, F:...) et, si Ollama est deja ouvert sans voir tes modeles
+   ("ollama list" vide), il le relance tout seul sur ce dossier.
+   Pour que "ollama list" les voie aussi dans un terminal, tape une fois :
+   setx OLLAMA_MODELS "D:\OllamaModels"   (puis rouvre le terminal)
+
 3. Dans NOVA, onglet Etagere :
    - "Importer BOT.py..." : choisis ton BOT.py pour recuperer les personas
    - champ "MODELE OLLAMA" : ecris le nom exact de ton modele puis Entree

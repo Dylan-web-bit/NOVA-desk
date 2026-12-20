@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
                                QStackedWidget, QVBoxLayout,
                                QWidget)
 
-from nova.chloe import (ChloeBrain, ChloeWorker, WarmupWorker,
+from nova.chloe import (dossier_modeles, ChloeBrain, ChloeWorker, WarmupWorker,
                         importer_depuis_bot)
 from nova.eyes_widget import NovaLogo
 from nova.win_tools import boost_ram
@@ -77,19 +77,10 @@ OLLAMA_ENV = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"}
 
 
 def _dossier_modeles(config=None):
-    """Dossier des modeles sur un disque avec de la place.
-    Priorite : cle "ollama_models" de chloe.json, sinon un dossier
-    de la forme 'X:' + 'OllamaModels' existant (E:, D:...). None
-    sinon -> Ollama garde son dossier par defaut sur C:."""
-    if config:
-        chemin = str(config.get("ollama_models") or "").strip()
-        if chemin and os.path.isdir(chemin):
-            return chemin
-    for lettre in "DEFGHIJKLMNOPQRSTUVWXYZ":
-        candidat = "{}:\\OllamaModels".format(lettre)
-        if os.path.isdir(candidat):
-            return candidat
-    return None
+    """Dossier des modeles sur un autre disque (voir
+    nova.chloe.dossier_modeles) : chloe.json, OLLAMA_MODELS, puis
+    'X:' + 'OllamaModels'. None -> dossier par defaut sur C:."""
+    return dossier_modeles(config)
 
 
 def _env_ollama(config=None):
@@ -1188,6 +1179,11 @@ class OllamaCheckWorker(QThread):
                               "en marche \u00b7 configure le mod\u00e8le "
                               "(Importer BOT.py)", False)
             return
+        # Ollama deja ouvert sans le dossier des modeles (disque D:) :
+        # on le relance dessus avant de chercher le modele.
+        if not any(n.lower() == modele.lower() for n in noms):
+            if self._brain.aligner_sur_dossier():
+                noms = self._brain._noms_modeles()
         avant = str(self._brain.config.get("model") or "")
         pret = self._brain.resoudre_modele(noms)
         apres = str(self._brain.config.get("model") or "")
