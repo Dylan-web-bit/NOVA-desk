@@ -1169,6 +1169,8 @@ class OllamaCheckWorker(QThread):
             exe = shutil.which("nvidia-smi")
             if exe:
                 p = subprocess.run([exe, "-L"], capture_output=True,
+                                   creationflags=(0x08000000
+                                                  if os.name == "nt" else 0),
                                    text=True, timeout=3)
                 if p.returncode == 0 and p.stdout.strip():
                     self.gpu = p.stdout.strip().splitlines()[0].strip()

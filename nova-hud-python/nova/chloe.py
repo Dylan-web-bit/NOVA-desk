@@ -988,8 +988,11 @@ class ChloeBrain(object):
         try:
             kw = {}
             if os.name == "nt":
-                # DETACHED_PROCESS : aucune fenetre noire
-                kw["creationflags"] = 0x00000008
+                # CREATE_NO_WINDOW (+ nouveau groupe) : console CACHEE
+                # heritee par les moteurs qu'Ollama lance ensuite. Avec
+                # DETACHED_PROCESS, chaque moteur ouvrait sa propre
+                # fenetre noire qui clignotait.
+                kw["creationflags"] = 0x08000000 | 0x00000200
             subprocess.Popen([exe, "serve"],
                              env=self._env_ollama_local(),
                              stdout=subprocess.DEVNULL,
