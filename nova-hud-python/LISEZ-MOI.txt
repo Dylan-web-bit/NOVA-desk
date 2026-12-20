@@ -18,6 +18,6 @@ NOVA - mode d'emploi rapide
 
 4. Ctrl+Espace ouvre / replie NOVA.
 
-Tes reglages et ton historique sont dans %LOCALAPPDATA%\NovaHud
+Tes reglages sont dans %LOCALAPPDATA%\NovaHud
 (ils restent sur ton PC, jamais dans ce dossier).
 En cas de souci : NOVA.exe --diagnostic (rapport a copier).

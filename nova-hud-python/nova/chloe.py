@@ -4,7 +4,7 @@
 #
 # - Même moteur que le bot : le modèle Ollama local
 #   (127.0.0.1:11434, mêmes options : temperature 0.9,
-#   num_predict 280, num_ctx 2048, num_thread 2).
+#   num_predict 280, num_ctx 1536, num_thread = coeurs physiques).
 # - Mêmes comportements : mode DM (persona Chloé + préfixes
 #   $ + = & !) et mode Scénario (persona Penny), importés
 #   TELS QUELS depuis BOT.py par importer_chloe.py (rien n'est
@@ -38,10 +38,23 @@ except ImportError:
 
 from PySide6.QtCore import QThread, Signal
 
-# Threads : le BOT.py etait limite a 2 (pour ne pas ralentir
-# Discord a cote). NOVA n'a pas Discord : on utilise tous les
-# coeurs disponibles (plafonne a 8) -> reponses plus rapides.
-NUM_THREADS = max(2, min(8, os.cpu_count() or 4))
+# Threads : la generation de texte est limitee par la memoire, pas
+# par le nombre de threads. Sur un processeur hyper-threade (ex : 2
+# coeurs / 4 threads), utiliser les threads "virtuels" RALENTIT.
+# On prend donc les coeurs PHYSIQUES (2 sur un i5-5300U).
+# Reglable dans chloe.json : "num_thread": <1-16>.
+def _coeurs_physiques():
+    try:
+        import psutil
+        n = psutil.cpu_count(logical=False)
+        if n:
+            return int(n)
+    except Exception:
+        pass
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+NUM_THREADS = max(1, min(8, _coeurs_physiques()))
 
 # Version du code, affichee par NOVA.exe --diagnostic :
 # permet de verifier que l'exe lance contient bien les
@@ -56,8 +69,12 @@ VERSION = "1.2.0-ollama-local"
 # moins, reste joueuse. Les reponses incoherentes du style "couche
 # dans un reflexe d'excitation" viennent d'une temperature trop
 # haute sur un petit modele tres comprime (Q3_K_S).
+# num_ctx 1536 (au lieu de 2048) : NOVA n'envoie plus d'historique,
+# le prompt = fiche du personnage + message. Contexte plus petit =
+# moins de RAM et calcul plus leger. NE PAS le faire varier d'un
+# message a l'autre : Ollama recharge alors le modele (tres lent).
 OPTIONS_CHAT = {"temperature": 0.75, "num_predict": 280,
-                "num_ctx": 2048, "num_thread": NUM_THREADS,
+                "num_ctx": 1536, "num_thread": NUM_THREADS,
                 "repeat_penalty": 1.15}
 # Modele garde en RAM en permanence : plus de delai de
 # chargement, meme au premier message apres le demarrage.
@@ -704,11 +721,11 @@ class ChloeBrain(object):
                                 .format(statut, detail))
         return RuntimeError("Ollama a refuse la demande ({})".format(statut))
 
-    def _chat(self, messages):
+    def _chat(self, messages, on_token=None):
         if not requests:
             raise ConnectionError("Le module requests est absent")
         try:
-            return self._chat_brut(messages)
+            return self._chat_brut(messages, on_token)
         except requests.HTTPError as e:
             statut = getattr(getattr(e, "response", None), "status_code", None)
             if statut not in (400, 404):
@@ -729,14 +746,17 @@ class ChloeBrain(object):
             apres = str(self.config.get("model") or "")
             if apres.lower() == avant.lower():
                 raise self._erreur_ollama(e, statut)
-            return self._chat_brut(messages)
+            return self._chat_brut(messages, on_token)
         except ValueError:
             # Reponse vide : un seul deuxieme essai (le modele
             # thinking peut lacher une fois rappelé par think False).
-            return self._chat_brut(messages)
+            return self._chat_brut(messages, on_token)
 
-    def _chat_brut(self, messages):
-        host = str(self.config.get("host") or "").rstrip("/")
+    def _reglages(self):
+        """(options, keep_alive) effectifs : defauts + overrides de
+        chloe.json. Utilise par le chat ET par l'echauffement, pour
+        que les deux demandent EXACTEMENT les memes reglages (sinon
+        Ollama recharge le modele au premier message)."""
         keep_alive = KEEP_ALIVE
         # Override optionnel de la longueur max via chloe.json
         # ("num_predict": <nombre>) : les 2-3 phrases de Chloé
@@ -768,10 +788,19 @@ class ChloeBrain(object):
         rp = self.config.get("repeat_penalty")
         if isinstance(rp, (int, float)) and 1.0 <= rp <= 1.5:
             options["repeat_penalty"] = rp
+        return options, keep_alive
+
+    def _chat_brut(self, messages, on_token=None):
+        host = str(self.config.get("host") or "").rstrip("/")
+        options, keep_alive = self._reglages()
+        self._alerte_contexte(messages, options)
         r = requests.post(host + "/api/chat", json={
             "model": self.config["model"],
             "messages": messages,
-            "stream": False,
+            # Streaming : Ollama envoie la reponse mot par mot, NOVA
+            # l'affiche au fur et a mesure (on_token) au lieu
+            # d'attendre la fin : la 1re phrase apparait en 2-5 s.
+            "stream": True,
             # Empeche les modeles Qwen3 "thinking" de depenser
             # tous leurs tokens a reflechir sans jamais repondre
             # (cause de "Reponse Ollama vide"). Ignore sans risque
@@ -779,10 +808,39 @@ class ChloeBrain(object):
             "think": False,
             "options": options,
             "keep_alive": keep_alive,
-        }, timeout=180)
+        }, timeout=180, stream=True)
         r.raise_for_status()
-        msg = r.json().get("message") or {}
-        contenu = msg.get("content") or ""
+        contenu = ""
+        reflexion = ""
+        if hasattr(r, "iter_lines"):
+            for ligne in r.iter_lines():
+                if not ligne:
+                    continue
+                try:
+                    morceau = json.loads(ligne)
+                except ValueError:
+                    continue
+                if morceau.get("error"):
+                    raise RuntimeError(
+                        "Ollama : " + str(morceau["error"])[:200])
+                m = morceau.get("message") or {}
+                contenu += m.get("content") or ""
+                reflexion += m.get("thinking") or ""
+                if on_token is not None:
+                    partiel = _retirer_think(contenu).strip()
+                    if partiel:
+                        try:
+                            on_token(partiel)
+                        except Exception:
+                            pass
+                if morceau.get("done"):
+                    break
+        else:
+            # Reponse deja complete (sans flux) : lecture directe.
+            msg = r.json().get("message") or {}
+            contenu = msg.get("content") or ""
+            reflexion = msg.get("thinking") or ""
+        msg = {"thinking": reflexion}
         if isinstance(contenu, str):
             # Modeles "thinking" : la reflexion est retiree du
             # texte affiche (bloc complet ou balise orpheline).
@@ -794,6 +852,27 @@ class ChloeBrain(object):
         if not contenu:
             raise ValueError("Réponse Ollama vide")
         return contenu
+
+    def _alerte_contexte(self, messages, options):
+        """Trace UNE fois dans diagnostic.log si le prompt risque de
+        depasser num_ctx (la fiche du personnage serait alors coupee).
+        Estimation grossiere : ~3 caracteres par token en francais."""
+        if getattr(self, "_alerte_ctx_faite", False):
+            return
+        try:
+            estim = sum(len(str(m.get("content") or ""))
+                        for m in messages) // 3
+            marge = int(options.get("num_predict") or 0)
+            if estim + marge > int(options.get("num_ctx") or 0):
+                self._alerte_ctx_faite = True
+                self._journal_diagnostic(
+                    "contexte",
+                    "prompt ~{} tokens + reponse {} > num_ctx {} : "
+                    "monte \"num_ctx\" dans chloe.json ou raccourcis "
+                    "la fiche".format(estim, marge,
+                                      options.get("num_ctx")), "")
+        except Exception:
+            pass
 
     def _journal_diagnostic(self, voie, raison, tentative):
         """Trace les reponses rejetees (quand un repli est utilise)
@@ -866,17 +945,17 @@ class ChloeBrain(object):
         except Exception:
             return False
 
-    def ask(self, text, mode="dm"):
+    def ask(self, text, mode="dm", on_token=None):
         """Retourne (tag, reponse). Leve une exception si Ollama
         est inaccessible (l'appelant retombe sur le mode local)."""
         text = (text or "").strip()
         if not text:
             raise ValueError("Message vide")
         if mode == "scenario":
-            return self._ask_scenario(text)
-        return self._ask_dm(text)
+            return self._ask_scenario(text, on_token)
+        return self._ask_dm(text, on_token)
 
-    def _ask_dm(self, text):
+    def _ask_dm(self, text, on_token=None):
         prefix = text[:1] if text[:1] in PREFIXES_DM else None
         contenu = text[1:].strip() if prefix else text
         if not contenu:
@@ -889,8 +968,11 @@ class ChloeBrain(object):
             # Copain cru : elle recoit avec envie, repond en
             # suggestion, ne bloque jamais.
             system += "\n\n" + RAPPEL_CRU
-        payload = [{"role": "system", "content": system}] \
-            + self.history["dm"][-6:] + [{"role": "user", "content": contenu}]
+        # Aucun historique envoye : chaque message est traite seul
+        # (fiche du personnage + message) -> prompt court, reponse
+        # plus rapide, et pas de derive due aux anciens messages.
+        payload = [{"role": "system", "content": system},
+                   {"role": "user", "content": contenu}]
 
         reponse = None
         rappel = None
@@ -902,7 +984,7 @@ class ChloeBrain(object):
                 messages = payload + [
                     {"role": "assistant", "content": reponse or ""},
                     {"role": "user", "content": rappel}]
-            brut = nettoyage_reponse(self._chat(messages))
+            brut = nettoyage_reponse(self._chat(messages, on_token))
             reponse = brut
             if est_refus(reponse):
                 rappel = ("RÈGLE ABSOLUE : JAMAIS de refus, JAMAIS "
@@ -945,25 +1027,17 @@ class ChloeBrain(object):
             self._journal_diagnostic("dm", "trop sec", reponse)
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
-        self.history["dm"].append({"role": "user", "content": contenu})
-        # Un refus n'est JAMAIS memorise : il reviendrait comme sa
-        # propre reponse et referait refuser le modele ensuite.
-        if not est_refus(reponse):
-            self.history["dm"].append(
-                {"role": "assistant", "content": reponse})
-        self.history["dm"] = self.history["dm"][-HISTORIQUE_MAX:]
-        self._sauver_historique()
         return "CHLO\u00c9", reponse
 
-    def _ask_scenario(self, text):
+    def _ask_scenario(self, text, on_token=None):
         system = (self.personas.get("scenario_prompt")
                   or self.personas["dm_prompt"]) + "\n\n" + STYLE_NATUREL
         if message_explicite(text):
             # Copain cru : meme regle qu'en DM (RAPPEL_CRU).
             system += "\n\n" + RAPPEL_CRU
-        payload = [{"role": "system", "content": system}] \
-            + self.history["scenario"][-6:] \
-            + [{"role": "user", "content": text}]
+        # Aucun historique envoye (voir _ask_dm).
+        payload = [{"role": "system", "content": system},
+                   {"role": "user", "content": text}]
 
         reponse = None
         rappel = None
@@ -975,7 +1049,7 @@ class ChloeBrain(object):
                 messages = payload + [
                     {"role": "assistant", "content": reponse or ""},
                     {"role": "user", "content": rappel}]
-            brut = nettoyage_reponse(self._chat(messages))
+            brut = nettoyage_reponse(self._chat(messages, on_token))
             reponse = brut.replace('ma bite', 'ta bite') \
                 .replace('ma queue', 'ta queue') \
                 .replace('mon pénis', 'ton pénis') \
@@ -1035,14 +1109,6 @@ class ChloeBrain(object):
             reponse = re.sub(r'^\s*,|,\s*$', '', reponse).strip()
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
-        self.history["scenario"].append({"role": "user", "content": text})
-        # Un refus n'est JAMAIS memorise (voir bloc DM).
-        if not est_refus(reponse):
-            self.history["scenario"].append(
-                {"role": "assistant", "content": reponse})
-        self.history["scenario"] = \
-            self.history["scenario"][-HISTORIQUE_MAX:]
-        self._sauver_historique()
         return "PENNY", reponse
 
 
@@ -1067,6 +1133,15 @@ def diagnostic_systeme(brain=None):
     aj("host : " + str(brain.config.get("host") or ""))
     aj("personas importes : "
        + ("oui" if brain.personas.get("dm_prompt") else "NON"))
+    options, keep_alive = brain._reglages()
+    aj("num_ctx : {} | num_thread : {} | keep_alive : {} | stream : oui"
+       .format(options.get("num_ctx"), options.get("num_thread"),
+               keep_alive))
+    fiche = len(str(brain.personas.get("dm_prompt") or "")) \
+        + len(STYLE_NATUREL)
+    aj("fiche Chloe : ~{} tokens (+ reponse {} max) pour num_ctx {}"
+       .format(fiche // 3, options.get("num_predict"),
+               options.get("num_ctx")))
     aj("")
     aj("--- Ollama (local) ---")
     exe = _trouver_ollama()
@@ -1115,7 +1190,8 @@ def diagnostic_systeme(brain=None):
 # Worker (thread) : l'interface ne se fige jamais
 # ------------------------------------------------------------
 class ChloeWorker(QThread):
-    replied = Signal(str, str)   # (tag, reponse)
+    replied = Signal(str, str)   # (tag, reponse finale)
+    partial = Signal(str, str)   # (tag, texte en cours d'ecriture)
     failed = Signal(str)         # message d'erreur
 
     def __init__(self, brain, text, mode, parent=None):
@@ -1126,7 +1202,11 @@ class ChloeWorker(QThread):
 
     def run(self):
         try:
-            tag, reponse = self._brain.ask(self._text, self._mode)
+            tag_prevu = "PENNY" if self._mode == "scenario" \
+                else "CHLO\u00c9"
+            tag, reponse = self._brain.ask(
+                self._text, self._mode,
+                on_token=lambda t: self.partial.emit(tag_prevu, t))
             self.replied.emit(tag, reponse)
         except Exception as e:
             self.failed.emit(str(e))
@@ -1155,10 +1235,14 @@ class WarmupWorker(QThread):
             self.ready.emit(False)
             return
         try:
+            # MEMES options (num_ctx, num_thread) et keep_alive que le
+            # chat : sinon Ollama recharge le modele au 1er message.
+            options, keep_alive = self._brain._reglages()
+            options["num_predict"] = 1
             requests.post(host + "/api/generate",
                           json={"model": model, "prompt": "",
-                                "keep_alive": KEEP_ALIVE,
-                                "options": {"num_predict": 1}},
+                                "keep_alive": keep_alive,
+                                "options": options},
                           timeout=120)
             self.ready.emit(True)
         except Exception:

@@ -141,7 +141,7 @@ class FakeRequests(object):
     def __init__(self):
         self.calls = []
         self.next_content = LONGUE
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(url)
         if isinstance(self.next_content, Exception):
             raise self.next_content
@@ -210,7 +210,7 @@ class FakeRepairRequests(object):
             self.tags_called += 1
             return _FakeRespTags({"models": [{"name": MODELE_LATEST}]})
         return _FakeRespTags({})
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append("POST " + url)
         modele = (json or {}).get("model", "")
         if "/api/chat" in url and not modele.lower().endswith(":latest"):
@@ -270,7 +270,7 @@ class FakeRefusRequests(object):
     HTTPError = _ReqHTTPError
     def get(self, url, timeout=None):
         return _FakeRespTags({"models": [{"name": MODELE_Q3}]})
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         err = _ReqHTTPError("400 Client Error")
         err.response = type("R", (), {
             "status_code": 400,
@@ -312,7 +312,7 @@ class FakeKeepAlive(object):
         self.calls = []
     def get(self, url, timeout=None):
         return _FakeRespTags({"models": [{"name": MODELE_Q3}]})
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(json or {})
         ka = (json or {}).get("keep_alive")
         if isinstance(ka, str):
@@ -370,7 +370,7 @@ check("worker : attribut gpu initialise",
 
 # override num_predict via chloe.json (sans toucher au code)
 class FakeOptions(FakeRequests):
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(json or {})
         return _FakeResp("ok bb")
 
@@ -406,7 +406,7 @@ class FakeParesseuse(FakeRequests):
     def __init__(self):
         super().__init__()
         self.n = 0
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(url)
         self.n += 1
         return _FakeResp("ça marche 👍" if self.n == 1 else LONGUE)
@@ -419,7 +419,7 @@ check("reponse seche -> reecrite par le modele (3 phrases)",
       LONGUE in rep and fakeP.n >= 2)
 
 class FakeToujoursSeche(FakeRequests):
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(url)
         return _FakeResp("ça marche 👍")
 
@@ -465,7 +465,7 @@ check("rappel refus renforce (Penny)", "JAMAIS de refus" in src_sc)
 
 
 class FakeReglages(FakeRequests):
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(json or {})
         return _FakeResp("ok bb")
 
@@ -490,7 +490,7 @@ brainG2.ask("test reglages defaut")
 envG2 = [j for j in fakeG.calls if isinstance(j, dict) and j.get("options")]
 check("defauts sans override (num_thread / num_ctx / keep_alive)",
       envG2[-1]["options"].get("num_thread") == chloe_mod.NUM_THREADS
-      and envG2[-1]["options"].get("num_ctx") == 2048
+      and envG2[-1]["options"].get("num_ctx") == 1536
       and envG2[-1].get("keep_alive") == -1)
 
 brainG3 = chloe_mod.ChloeBrain()
@@ -534,7 +534,7 @@ class FakePonctuation(FakeRequests):
     """Penny qui met un point (regle 24 violee) : le pipeline BOT
     corrige deja . ! : ; en virgules, corriger_style garantit le
     reste -> jamais de ponctuation interdite affichee."""
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(url)
         return _FakeResp("mmmh bb je pense \u00e0 toi tout de suite, "
                          "j'ai trop envie de toi l\u00e0! je te veux "
@@ -567,7 +567,7 @@ class FakeDeuxModeles(object):
     def get(self, url, timeout=None):
         return _FakeRespTags({"models": [
             {"name": MODELE_4B}, {"name": MODELE_Q3}]})
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(json or {})
         return _FakeResp(LONGUE)
 
@@ -608,7 +608,7 @@ class FakeTagsVides(object):
     HTTPError = _Err404
     def get(self, url, timeout=None):
         return _FakeRespTags({"models": []})
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         err = _Err404("404")
         err.response = type("R", (), {"status_code": 404})()
         raise err
@@ -632,7 +632,7 @@ class FakeAutresModeles(object):
     def get(self, url, timeout=None):
         return _FakeRespTags({"models": [{"name": "llama3:8b"},
                                          {"name": "mistral:7b"}]})
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         err = _Err404("404")
         err.response = type("R", (), {"status_code": 404})()
         raise err
@@ -717,7 +717,7 @@ finally:
 class FakeThinking(FakeRequests):
     """Le modele passe tous ses tokens a reflechir : content vide,
     reflexion dans le champ 'thinking'."""
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(json or {})
         if isinstance(self.next_content, Exception):
             raise self.next_content
@@ -767,7 +767,7 @@ check("balise think orpheline retiree",
 
 
 class FakeToujoursVide(FakeRequests):
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.calls.append(url)
         return _FakeResp("")
 
@@ -788,7 +788,7 @@ class FakeOllamaP(FakeRequests):
     def __init__(self):
         FakeRequests.__init__(self)
         self.payloads = []
-    def post(self, url, json=None, timeout=None):
+    def post(self, url, json=None, timeout=None, **kw):
         self.payloads.append(json)
         return FakeRequests.post(self, url, json=json, timeout=timeout)
 

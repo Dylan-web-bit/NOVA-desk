@@ -1597,6 +1597,7 @@ class VoiceTab(QWidget):
         self._chloe_worker = None
         self._warm_worker = None
         self._thinking = None
+        self._live = None   # bulle en cours d'ecriture (streaming)
         self._bubbles = []
 
         lay = QVBoxLayout(self)
@@ -1720,6 +1721,14 @@ class VoiceTab(QWidget):
         QTimer.singleShot(0, lambda: sb.setValue(sb.maximum()))
         return bubble
 
+    def _chat_set_text(self, bubble, texte):
+        """Remplace le texte d'une bulle deja affichee (streaming)."""
+        labels = bubble.findChildren(QLabel)
+        if labels:
+            labels[-1].setText(texte)
+        sb = self.chat_scroll.verticalScrollBar()
+        QTimer.singleShot(0, lambda: sb.setValue(sb.maximum()))
+
     def _chat_remove(self, bubble):
         for i, (row, b) in enumerate(self._bubbles):
             if b is bubble:
@@ -1763,15 +1772,35 @@ class VoiceTab(QWidget):
             "NOVA", "Chlo\u00e9 r\u00e9fl\u00e9chit...", "nova")
         self._chloe_worker = ChloeWorker(self.chloe, text,
                                          self._chloe_mode, self)
+        self._chloe_worker.partial.connect(self._on_chloe_partial)
         self._chloe_worker.replied.connect(self._on_chloe_reply)
         self._chloe_worker.failed.connect(self._on_chloe_fail)
         self._chloe_worker.finished.connect(self._on_chloe_done)
         self._chloe_worker.start()
 
+    def _on_chloe_partial(self, tag, texte):
+        """Streaming : la reponse s'ecrit mot par mot dans UNE bulle.
+        Si une verification relance la generation, le texte est
+        simplement remplace par la nouvelle version."""
+        if self._live is None:
+            if self._thinking is not None:
+                self._chat_remove(self._thinking)
+                self._thinking = None
+            self._live = self._chat_add(
+                tag, texte, "penny" if tag == "PENNY" else "chloe")
+        else:
+            self._chat_set_text(self._live, texte)
+
     def _on_chloe_reply(self, tag, texte):
         if self._thinking is not None:
             self._chat_remove(self._thinking)
             self._thinking = None
+        if self._live is not None:
+            # Texte final (apres corrections) dans la bulle deja
+            # affichee.
+            self._chat_set_text(self._live, texte)
+            self._live = None
+            return
         self._chat_add(tag, texte,
                        "penny" if tag == "PENNY" else "chloe")
 
@@ -1779,6 +1808,9 @@ class VoiceTab(QWidget):
         if self._thinking is not None:
             self._chat_remove(self._thinking)
             self._thinking = None
+        if self._live is not None:
+            self._chat_remove(self._live)
+            self._live = None
         self._chat_add(
             "NOVA",
             "Chlo\u00e9 hors ligne ({}). V\u00e9rifie qu'Ollama tourne "

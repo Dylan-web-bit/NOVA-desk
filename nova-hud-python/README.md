@@ -203,9 +203,9 @@ Comportement :
   5. Si tu as une carte NVIDIA : installe les pilotes à jour.
 - L'onglet Étagère affiche **GPU: <nom>** à côté de « modèle prêt »
   quand une carte NVIDIA est détectée.
-- L'historique de conversation est sauvegardé localement dans
-  `%LOCALAPPDATA%\NovaHud\chloe_history.json` (40 derniers échanges par
-  mode) — il ne quitte jamais ton PC.
+- **Pas d'historique** : Chloé/Penny n'ont aucune mémoire, chaque message
+  est traité seul (fiche du personnage + ton message). C'est plus rapide
+  et plus cohérent. Les réponses s'affichent **mot par mot** (streaming).
 - Le bot Discord d'origine continue de fonctionner exactement comme avant.
 
 ## CPU / RAM : ce qui est normal, ce qu'on peut regler
@@ -224,8 +224,8 @@ NOVA la lit au prochain message, sans rien reinstaller) :
 
 | Cle | Valeur | Effet |
 |-----|--------|-------|
-| `"num_thread"` | 1 a 16 | Nombre de coeurs utilises. `4` ou `2` = CPU moins charge (reponse un peu plus lente). Defaut : tous les coeurs (max 8). |
-| `"num_ctx"` | 512 a 32768 | Memoire du contexte. `1024` = moins de RAM (les personas tiennent largement). Defaut : 2048. |
+| `"num_thread"` | 1 a 16 | Nombre de threads. Defaut : les coeurs PHYSIQUES (2 sur un i5-5300U) ; les threads hyper-threading ralentissent souvent la generation. |
+| `"num_ctx"` | 512 a 32768 | Taille du contexte. Defaut : 1536. Ne monte que si `diagnostic.log` signale un prompt trop long. Ne le fais jamais varier entre deux messages (Ollama recharge le modele). |
 | `"keep_alive"` | `-1`, secondes, ou `"30m"` | Combien de temps le modele reste en RAM. `1800` ou `"30m"` = RAM liberee apres 30 min sans message (le prochain message rechargera le modele, quelques secondes de plus). Defaut : `-1` (toujours en RAM). |
 | `"num_predict"` | 16 a 2048 | Longueur MAXIMUM d'une reponse (280 par defaut). |
 
