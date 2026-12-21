@@ -1770,7 +1770,11 @@ class VoiceTab(QWidget):
             "NOVA", "Chlo\u00e9 r\u00e9fl\u00e9chit...", "nova")
         self._chloe_worker = ChloeWorker(self.chloe, text,
                                          self._chloe_mode, self)
-        self._chloe_worker.partial.connect(self._on_chloe_partial)
+        # Par defaut : le message arrive COMPLET d'un coup. Pour revoir
+        # l'ecriture mot par mot : "affichage_progressif": true dans
+        # chloe.json.
+        if self.chloe.config.get("affichage_progressif") is True:
+            self._chloe_worker.partial.connect(self._on_chloe_partial)
         self._chloe_worker.replied.connect(self._on_chloe_reply)
         self._chloe_worker.failed.connect(self._on_chloe_fail)
         self._chloe_worker.finished.connect(self._on_chloe_done)

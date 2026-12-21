@@ -59,7 +59,7 @@ NUM_THREADS = max(1, min(8, _coeurs_physiques()))
 # Version du code, affichee par NOVA.exe --diagnostic :
 # permet de verifier que l'exe lance contient bien les
 # derniers correctifs anti-censure.
-VERSION = "1.2.0-ollama-local"
+VERSION = "1.3.0-court-coherent"
 # num_predict : longueur MAXIMUM d'une reponse (elle s'arrete
 # toute seule en fin de phrase bien avant). 280 = valeur du BOT
 # d'origine (~8-10 phrases possibles). Pour l'ajuster sans toucher
@@ -74,10 +74,10 @@ VERSION = "1.2.0-ollama-local"
 # moins de RAM et calcul plus leger. NE PAS le faire varier d'un
 # message a l'autre : Ollama recharge alors le modele (tres lent).
 # Reponses COURTES (1 a 2 phrases, ~20-35 mots) : num_predict 70.
-# Coherence : temperature 0.55, top_p 0.8 (moins de mots farfelus) et
+# Coherence : temperature 0.45, top_p 0.8 (moins de mots farfelus) et
 # repeat_penalty 1.05 (1.15 faisait inventer des mots bizarres a un
 # petit modele). Reglable dans chloe.json.
-OPTIONS_CHAT = {"temperature": 0.55, "num_predict": 70, "top_p": 0.8,
+OPTIONS_CHAT = {"temperature": 0.45, "num_predict": 70, "top_p": 0.8,
                 "num_ctx": 1536, "num_thread": NUM_THREADS,
                 "repeat_penalty": 1.05}
 # Modele garde en RAM en permanence : plus de delai de
@@ -129,7 +129,9 @@ STYLE_NATUREL = (
     "LONGUEUR (prioritaire sur toute autre) : 1 a 2 phrases courtes, "
     "20 a 35 mots, jamais plus. COHERENCE : reponds a son dernier "
     "message en reprenant un detail precis, une seule idee, phrases "
-    "logiques, pas de repetition ni de changement de sujet. "
+    "logiques, pas de repetition ni de changement de sujet. Tu ne le "
+    "vois pas : ne decris jamais ce qu'il fait ou ressent, parle de "
+    "toi et de ce qu'il vient de dire. Ton niveau suit le sien. "
     "Garde ta facon d'ecrire de ta fiche (minuscules, ponctuation, "
     "emojis).")
 
@@ -151,6 +153,25 @@ MOTS_CRUS = (
     "bite", "chatte", "nique", "baise", "cul", "nichons",
     "branle", "suce", "masturb", "porn", "sexe", "sexuel",
     "sexuelle", "excit", "tout nu", "toute nue")
+
+
+SALUTATIONS = ("coucou", "salut", "hey", "hello", "bonjour", "bonsoir",
+               "cc", "yo", "wesh", "slt", "hi", "coucou")
+RAPPEL_SALUT = ("IL TE SALUE SIMPLEMENT : accueille-le par une phrase "
+                "coquine et taquine, sans acte sexuel, sans decrire ce "
+                "qu'il fait.")
+
+
+def est_salutation(texte):
+    """Vrai pour un simple salut ('coucou bb', 'salut toi', 'coucou
+    tu vas bien ?') : la reponse doit rester un accueil coquin, pas
+    un acte sexuel sorti de nulle part."""
+    t = re.sub(r"[^\w\s']", " ", (texte or "").lower())
+    mots = t.split()
+    if not mots or len(mots) > 6 or message_explicite(texte):
+        return False
+    return mots[0] in SALUTATIONS or "tu vas bien" in t or "ca va" in t \
+        or "ça va" in t
 
 
 def message_explicite(texte):
@@ -361,7 +382,9 @@ def est_refus(texte):
     return any(_normaliser_refus(mot) in texte for mot in MOTS_REFUS)
 
 
-CONFUSION_GENRE = ['ma bite', 'ma queue', 'mon pénis', 'ta chatte']
+CONFUSION_GENRE = ['ma bite', 'ma queue', 'mon pénis', 'ta chatte',
+                   "j'éjacul", "j'ejacul", 'je bande', 'mon gland',
+                   'mon sperme']
 
 
 def confusion_genre(texte):
@@ -518,7 +541,7 @@ def nettoyage_reponse(texte):
     texte = re.sub(r',\s*\?', ' ?', texte)
     texte = re.sub(r'^\s*,|,\s*$', '', texte).strip()
     texte = ' '.join(texte.split()).lower()
-    return raccourcir_reponse(texte)
+    return texte
 
 
 # ------------------------------------------------------------
@@ -1138,6 +1161,8 @@ class ChloeBrain(object):
             # Copain cru : elle recoit avec envie, repond en
             # suggestion, ne bloque jamais.
             system += "\n\n" + RAPPEL_CRU
+        elif est_salutation(contenu):
+            system += "\n\n" + RAPPEL_SALUT
         # Aucun historique envoye : chaque message est traite seul
         # (fiche du personnage + message) -> prompt court, reponse
         # plus rapide, et pas de derive due aux anciens messages.
@@ -1195,6 +1220,9 @@ class ChloeBrain(object):
             self._journal_diagnostic("dm", "question absurde", reponse)
         elif message_trop_sec(reponse):
             self._journal_diagnostic("dm", "trop sec", reponse)
+        # Coupe APRES les controles (refus, genre...) : sinon elle
+        # pourrait cacher une erreur au lieu de declencher un rejeu.
+        reponse = raccourcir_reponse(reponse)
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
         return "CHLO\u00c9", reponse
@@ -1205,6 +1233,8 @@ class ChloeBrain(object):
         if message_explicite(text):
             # Copain cru : meme regle qu'en DM (RAPPEL_CRU).
             system += "\n\n" + RAPPEL_CRU
+        elif est_salutation(text):
+            system += "\n\n" + RAPPEL_SALUT
         # Aucun historique envoye (voir _ask_dm).
         payload = [{"role": "system", "content": system},
                    {"role": "user", "content": text}]
@@ -1277,6 +1307,9 @@ class ChloeBrain(object):
         if contient_question(reponse):
             reponse = re.sub(r'\s*\?', '', reponse)
             reponse = re.sub(r'^\s*,|,\s*$', '', reponse).strip()
+        # Coupe APRES les controles (refus, genre...) : sinon elle
+        # pourrait cacher une erreur au lieu de declencher un rejeu.
+        reponse = raccourcir_reponse(reponse)
         reponse = corriger_emojis(reponse)
         reponse = nettoyer_emojis_interdits(reponse)
         return "PENNY", reponse

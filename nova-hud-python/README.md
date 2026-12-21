@@ -205,7 +205,7 @@ Comportement :
   quand une carte NVIDIA est détectée.
 - **Pas d'historique** : Chloé/Penny n'ont aucune mémoire, chaque message
   est traité seul (fiche du personnage + ton message). C'est plus rapide
-  et plus cohérent. Les réponses s'affichent **mot par mot** (streaming).
+  et plus cohérent. Le message arrive **complet d'un coup** ; pour le voir s'écrire mot par mot, mets `"affichage_progressif": true` dans `chloe.json`.
 - Le bot Discord d'origine continue de fonctionner exactement comme avant.
 
 ## CPU / RAM : ce qui est normal, ce qu'on peut regler

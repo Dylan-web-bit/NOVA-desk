@@ -501,8 +501,8 @@ check("keep_alive chaine '30m' accepte (delai RAM libre)",
       any(j.get("keep_alive") == "30m" for j in envG3))
 
 # ---------- 13ter. coherence : temperature + style Penny ----------
-check("temperature 0.55 par defaut (plus coherente)",
-      chloe_mod.OPTIONS_CHAT.get("temperature") == 0.55)
+check("temperature 0.45 par defaut (plus coherente)",
+      chloe_mod.OPTIONS_CHAT.get("temperature") == 0.45)
 check("repeat_penalty 1.05 par defaut (moins de repetitions)",
       chloe_mod.OPTIONS_CHAT.get("repeat_penalty") == 1.05)
 check("hors style : point detecte",
