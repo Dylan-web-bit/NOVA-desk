@@ -1692,8 +1692,21 @@ class VoiceTab(QWidget):
         tag.setStyleSheet(
             "color:{}; font-size:9px; font-weight:600;"
             " letter-spacing:1px; border:none;".format(tag_color))
-        bl.addWidget(tag)
+        # Heure d'envoi (locale, HH:MM) sur CHAQUE bulle : tes messages,
+        # ceux de Chloe/Penny et ceux de NOVA.
+        import datetime
+        heure = QLabel(datetime.datetime.now().strftime("%H:%M"))
+        heure.setStyleSheet(
+            "color:rgba(255,255,255,110); font-size:9px; border:none;")
+        entete = QHBoxLayout()
+        entete.setContentsMargins(0, 0, 0, 0)
+        entete.setSpacing(8)
+        entete.addWidget(tag)
+        entete.addStretch(1)
+        entete.addWidget(heure)
+        bl.addLayout(entete)
         body = QLabel(text)
+        body.setObjectName("ChatBody")
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextSelectableByMouse)
         body.setStyleSheet(
@@ -1721,9 +1734,9 @@ class VoiceTab(QWidget):
 
     def _chat_set_text(self, bubble, texte):
         """Remplace le texte d'une bulle deja affichee (streaming)."""
-        labels = bubble.findChildren(QLabel)
-        if labels:
-            labels[-1].setText(texte)
+        corps = bubble.findChild(QLabel, "ChatBody")
+        if corps is not None:
+            corps.setText(texte)
         sb = self.chat_scroll.verticalScrollBar()
         QTimer.singleShot(0, lambda: sb.setValue(sb.maximum()))
 
