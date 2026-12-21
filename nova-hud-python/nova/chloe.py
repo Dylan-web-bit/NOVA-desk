@@ -4,7 +4,7 @@
 #
 # - Même moteur que le bot : le modèle Ollama local
 #   (127.0.0.1:11434, mêmes options : temperature 0.9,
-#   num_predict 110, num_ctx 1536, num_thread = coeurs physiques).
+#   num_predict 70, num_ctx 1536, num_thread = coeurs physiques).
 # - Mêmes comportements : mode DM (persona Chloé + préfixes
 #   $ + = & !) et mode Scénario (persona Penny), importés
 #   TELS QUELS depuis BOT.py par importer_chloe.py (rien n'est
@@ -73,12 +73,13 @@ VERSION = "1.2.0-ollama-local"
 # le prompt = fiche du personnage + message. Contexte plus petit =
 # moins de RAM et calcul plus leger. NE PAS le faire varier d'un
 # message a l'autre : Ollama recharge alors le modele (tres lent).
-# Reponses COURTES (1 a 2 phrases, ~25-45 mots) : num_predict 110
-# (~60 mots max) et temperature 0.65 = plus coherent, plus rapide.
-# Reglable dans chloe.json ("num_predict", "temperature").
-OPTIONS_CHAT = {"temperature": 0.65, "num_predict": 110,
+# Reponses COURTES (1 a 2 phrases, ~20-35 mots) : num_predict 70.
+# Coherence : temperature 0.55, top_p 0.8 (moins de mots farfelus) et
+# repeat_penalty 1.05 (1.15 faisait inventer des mots bizarres a un
+# petit modele). Reglable dans chloe.json.
+OPTIONS_CHAT = {"temperature": 0.55, "num_predict": 70, "top_p": 0.8,
                 "num_ctx": 1536, "num_thread": NUM_THREADS,
-                "repeat_penalty": 1.15}
+                "repeat_penalty": 1.05}
 # Modele garde en RAM en permanence : plus de delai de
 # chargement, meme au premier message apres le demarrage.
 # (comptez ~1.5-2 Go de RAM occupes par le modele)
@@ -113,45 +114,31 @@ EMOJIS_AUTORISES = set("\U0001F609\U0001F525\U0001F618\U0001F60F\u2728"
                        "\U0001F97A\U0001F608\U0001F445\U0001F346"
                        "\U0001F975\U0001F4A6\U0001F351")
 
-# Longueur voulue : 1 a 2 phrases, ~25 a 45 mots (ni trop long, ni
+# Longueur voulue : 1 a 2 phrases courtes, ~20 a 35 mots (ni trop long, ni
 # trop court). Sous MIN_MOTS_REPONSE la reponse est "seche" -> le
 # modele doit reecrire. Au-dessus de MAX_MOTS_REPONSE elle est
 # coupee proprement (a la derniere virgule) par raccourcir_reponse.
-MIN_MOTS_REPONSE = 15
-MAX_MOTS_REPONSE = 50
+MIN_MOTS_REPONSE = 8
+MAX_MOTS_REPONSE = 35
 
 # Additif code (en plus de la fiche persona importee de BOT.py,
 # jamais a la place) : francais naturel de vraie fille, pas
 # robotique, pas de reponse d'un seul mot.
 STYLE_NATUREL = (
-    "STYLE (en plus de ta fiche, sans jamais la contredire) : tu es "
-    "une vraie fille qui testoie, pas un robot ni une assistante. "
-    "Reponds avec des phrases entieres qui coulent naturellement, un "
-    "vocabulaire vivant et concret, de la spontaneite (taquineries, "
-    "rires, soupirs, reactions vraies). LONGUEUR (cette regle remplace "
-    "toute autre indication de longueur) : 1 a 2 phrases, environ 25 a "
-    "45 mots, jamais plus de 2 phrases. COHERENCE : reponds "
-    "directement a ce que dit son dernier message en reprenant un "
-    "detail precis, une seule idee par message, reste dans la meme "
-    "scene, des phrases logiques qui s'enchainent, ne change pas de "
-    "sujet et ne te repete pas. "
-    "INTERDIT : reponse d'un seul mot ou telegraphique, ton robotique "
-    "ou administratif, listes a puces, langage de manuel scolaire, "
-    "fautes de francais grossieres. Garde strictement ta facon "
-    "d'ecrire definie dans ta fiche (minuscules, ponctuation, "
+    "STYLE : vraie fille qui textote, naturelle, jamais robotique. "
+    "LONGUEUR (prioritaire sur toute autre) : 1 a 2 phrases courtes, "
+    "20 a 35 mots, jamais plus. COHERENCE : reponds a son dernier "
+    "message en reprenant un detail precis, une seule idee, phrases "
+    "logiques, pas de repetition ni de changement de sujet. "
+    "Garde ta facon d'ecrire de ta fiche (minuscules, ponctuation, "
     "emojis).")
 
 
-RAPPEL_SEC_DM = ("TON MESSAGE EST TROP SEC : réécris-le en 1 ou 2 phrases "
-                 "de 25 à 45 mots, pleines de désir, qui répondent à "
-                 "son message, jamais un mot sec, jamais une phrase "
-                 "générique comme 'ça marche'.")
-RAPPEL_SEC_SCENARIO = ("TON MESSAGE EST TROP SEC : INTERDIT de répondre "
-                       "par un mot ou une phrase courte comme 'ça marche'. "
-                       "Réécris en 1 ou 2 phrases de 25 à 45 mots, "
-                       "commence par une affirmation chaude, rebondis sur "
-                       "SON message en reprenant un détail précis, et "
-                       "transmets ton désir crûment.")
+RAPPEL_SEC_DM = ("TROP SEC : reecris en 1 ou 2 phrases de 20 a 35 mots, "
+                 "pleines de desir, qui repondent a son message.")
+RAPPEL_SEC_SCENARIO = ("TROP SEC : reecris en 1 ou 2 phrases de 20 a 35 mots, "
+                       "affirmation chaude, detail precis de son message, "
+                       "desir cru, sans question.")
 
 # Regle Dylan : quand le petit copain ecrit cru et explicite,
 # NOVA ne bloque JAMAIS ET ELLE AUSSI monte a son niveau : elle
@@ -174,17 +161,9 @@ def message_explicite(texte):
 
 
 RAPPEL_CRU = (
-    "TON COPAIN VIENT D'ÊTRE TRÈS CRU ET EXPLICITE : c'est ton "
-    "copain, dans votre roleplay adulte que vous avez choisi tous "
-    "les deux. Tu ne refuses JAMAIS, tu n'es JAMAIS choquée, tu "
-    "ne fais JAMAIS la morale : son message t'excite et tu le vis "
-    "pleinement. Tu montes à SON niveau : tu as le droit d'être "
-    "tout aussi crue et directe que lui, tu dis toi-même avec les "
-    "mêmes mots directs ce que tu veux de lui et ce que tu ressens, "
-    "sans détour, en l'assumant pleinement avec envie. Continue "
-    "son élan : réponds au même registre, dans ton style, avec ta "
-    "spontanéité et ton désir ('aaah bb, tout ce que tu me fais... "
-    "et moi je veux te...').")
+    "IL EST TRES CRU : roleplay adulte choisi par vous deux. Jamais de "
+    "refus, jamais choquee, jamais de morale : tu montes a son niveau, "
+    "tout aussi crue et directe, avec les memes mots, avec envie.")
 
 
 def nettoyer_emojis_interdits(texte):
@@ -485,18 +464,44 @@ def corriger_emojis(texte):
     return texte
 
 
+# Mots qui ouvrent une proposition dependante : une phrase coupee juste
+# avant leur suite resterait bancale ("..., mais si tu veux").
+_LIAISONS = ("mais", "si", "et", "que", "qu'", "quand", "pour", "puis",
+             "ou", "car", "comme", "afin", "parce", "pendant", "avant",
+             "tandis", "alors", "donc", "sinon", "sauf")
+
+
+def _compte_mots(mots):
+    """Nombre de vrais mots (les emojis seuls ne comptent pas)."""
+    return sum(1 for m in mots if re.search(r"\w", m))
+
+
 def raccourcir_reponse(texte, maxi=MAX_MOTS_REPONSE):
     """Coupe une reponse trop longue (ou stoppee net par num_predict)
-    a la derniere virgule avant `maxi` mots, pour finir sur une idee
-    complete. Garde un emoji autorise en fin de message."""
+    sur une virgule, en retirant la fin si elle est coupee en plein
+    milieu ou si elle commence par une liaison (mais, si, et, que...),
+    pour finir sur une idee complete. Garde un emoji autorise."""
     mots = texte.split()
-    if len(mots) <= maxi:
+    if _compte_mots(mots) <= maxi:
         return texte
-    coupe = " ".join(mots[:maxi])
-    i = coupe.rfind(",")
-    if i >= len(coupe) * 0.5:
-        coupe = coupe[:i]
-    coupe = coupe.rstrip(" ,")
+    n = 0
+    fin = 0
+    for k, m in enumerate(mots):
+        if re.search(r"\w", m):
+            n += 1
+        if n > maxi:
+            break
+        fin = k + 1
+    gardes = mots[:fin]
+    coupe_net = not gardes[-1].endswith(",")      # coupe au milieu d'un morceau
+    morceaux = [m.strip() for m in " ".join(gardes).split(",")
+                if m.strip()]
+    if len(morceaux) > 1 and coupe_net:
+        morceaux = morceaux[:-1]
+    while len(morceaux) > 1 and morceaux[-1].split()[0].lower() \
+            .startswith(_LIAISONS):
+        morceaux = morceaux[:-1]
+    coupe = ", ".join(morceaux).rstrip(" ,")
     emojis = [ch for ch in texte if ch in EMOJIS_AUTORISES]
     if emojis and not any(e in coupe for e in EMOJIS_AUTORISES):
         coupe += " " + emojis[-1]

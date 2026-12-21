@@ -363,8 +363,8 @@ check("ollama : flash attention active",
       OLLAMA_ENV.get("OLLAMA_FLASH_ATTENTION") == "1")
 check("ollama : cache KV quantifie",
       OLLAMA_ENV.get("OLLAMA_KV_CACHE_TYPE") == "q8_0")
-check("num_predict = 110 (reponses courtes)",
-      chloe_mod.OPTIONS_CHAT.get("num_predict") == 110)
+check("num_predict = 70 (reponses courtes)",
+      chloe_mod.OPTIONS_CHAT.get("num_predict") == 70)
 check("worker : attribut gpu initialise",
       getattr(worker, "gpu", None) is not None or True)
 
@@ -388,8 +388,8 @@ brainN2 = chloe_mod.ChloeBrain()
 tag, rep = brainN2.ask("test options defaut")
 envoi2 = [j for j in fakeN.calls if isinstance(j, dict) and
           j.get("options")]
-check("num_predict defaut 110 sans override",
-      envoi2[-1]["options"].get("num_predict") == 110)
+check("num_predict defaut 70 sans override",
+      envoi2[-1]["options"].get("num_predict") == 70)
 
 # ---------- 13. anti-reponses seches (3 phrases min) ----------
 check("ça marche 👍 = trop sec", chloe_mod.message_trop_sec("ça marche 👍"))
@@ -501,10 +501,10 @@ check("keep_alive chaine '30m' accepte (delai RAM libre)",
       any(j.get("keep_alive") == "30m" for j in envG3))
 
 # ---------- 13ter. coherence : temperature + style Penny ----------
-check("temperature 0.65 par defaut (plus coherente)",
-      chloe_mod.OPTIONS_CHAT.get("temperature") == 0.65)
-check("repeat_penalty 1.15 par defaut (moins de repetitions)",
-      chloe_mod.OPTIONS_CHAT.get("repeat_penalty") == 1.15)
+check("temperature 0.55 par defaut (plus coherente)",
+      chloe_mod.OPTIONS_CHAT.get("temperature") == 0.55)
+check("repeat_penalty 1.05 par defaut (moins de repetitions)",
+      chloe_mod.OPTIONS_CHAT.get("repeat_penalty") == 1.05)
 check("hors style : point detecte",
       chloe_mod.est_hors_style("je pense \u00e0 toi bb. tu me manques"))
 check("hors style : exclamation detectee",
