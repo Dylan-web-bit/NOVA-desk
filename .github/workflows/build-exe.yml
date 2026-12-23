@@ -1,12 +1,4 @@
-# ============================================================
-# NOVA - Build Windows automatique (GitHub Actions)
-# Produit une APPLICATION PRETE A LANCER : un dossier NOVA avec
-# NOVA.exe (+ _internal et LISEZ-MOI.txt), livre de 2 façons :
-#  1. Actions -> run -> Artifacts -> "NOVA-Windows" (zip a extraire)
-#  2. Releases -> "NOVA derniere version" -> NOVA-Windows.zip
-# Se lance a chaque push sur main ou sur la branche vibe/..., et
-# a la demande (Run workflow).
-# ============================================================
+# NOVA - build Windows : produit un seul fichier NOVA.exe
 name: Build Windows EXE
 
 on:
@@ -38,10 +30,10 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Compiler NOVA (dossier pret a lancer)
+      - name: Compiler NOVA (un seul fichier)
         working-directory: nova-hud-python
         run: >
-          pyinstaller --noconfirm --clean --onedir --windowed
+          pyinstaller --noconfirm --clean --onefile --windowed
           --name "NOVA"
           --icon "assets\NOVA.ico"
           --add-data "assets\NOVA.ico;assets"
@@ -54,28 +46,24 @@ jobs:
           --hidden-import winrt.windows.storage.streams
           main.py
 
-      - name: Ajouter le mode d'emploi et verifier
+      - name: Verifier NOVA.exe
         working-directory: nova-hud-python
         shell: pwsh
         run: |
-          Copy-Item LISEZ-MOI.txt dist\NOVA\LISEZ-MOI.txt
-          Get-ChildItem dist\NOVA | Select-Object -First 20
-          if (-not (Test-Path "dist\NOVA\NOVA.exe")) { throw "NOVA.exe manquant" }
-          Compress-Archive -Path dist\NOVA -DestinationPath NOVA-Windows.zip -Force
-          if (-not (Test-Path "NOVA-Windows.zip")) { throw "zip manquant" }
+          if (-not (Test-Path "dist\NOVA.exe")) { throw "NOVA.exe manquant" }
 
-      - name: Publier l'artefact (zip a extraire)
+      - name: Publier l'artefact
         uses: actions/upload-artifact@v4
         with:
           name: NOVA-Windows
-          path: nova-hud-python/dist/NOVA
+          path: nova-hud-python/dist/NOVA.exe
           if-no-files-found: error
 
-      - name: Publier une Release avec le zip
+      - name: Publier une Release avec NOVA.exe
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nova-latest
-          name: NOVA derniere version
-          body: "Telecharge NOVA-Windows.zip, extrais-le, puis lance NOVA.exe (voir LISEZ-MOI.txt)."
-          files: nova-hud-python/NOVA-Windows.zip
+          tag_name: nova-exe
+          name: NOVA.exe
+          body: "Telecharge NOVA.exe et double-clique dessus. Ollama et le modele s'installent a part."
+          files: nova-hud-python/dist/NOVA.exe
           fail_on_unmatched_files: true
