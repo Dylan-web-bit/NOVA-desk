@@ -40,7 +40,9 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
 from nova.chloe import (dossier_modeles, ChloeBrain, ChloeWorker, WarmupWorker,
                         importer_depuis_bot)
 from nova.eyes_widget import NovaLogo
-from nova.win_tools import boost_ram
+from nova.win_tools import (boost_ram, activer_mode_fluide,
+                            desactiver_mode_fluide, mode_fluide_actif,
+                            IS_WIN as IS_WIN_TOOLS)
 
 try:
     from PySide6.QtCore import QUrl
@@ -726,12 +728,44 @@ class PerfTab(QWidget):
         self.boost_btn.clicked.connect(self._boost)
         rlay.addWidget(self.boost_btn)
 
+        self.fluid_btn = QPushButton("\U0001F680 Mode fluide : OFF")
+        self.fluid_btn.setObjectName("BoostBtn")
+        self.fluid_btn.setCheckable(True)
+        self.fluid_btn.setCursor(Qt.PointingHandCursor)
+        self.fluid_btn.setToolTip(
+            "Plan d'alimentation Performances \u00e9lev\u00e9es + priorit\u00e9 "
+            "pour Ollama + RAM lib\u00e9r\u00e9e. Utilise plus de batterie.")
+        self.fluid_btn.clicked.connect(self._fluid)
+        rlay.addWidget(self.fluid_btn)
+
         self.boost_info = QLabel("")
         self.boost_info.setObjectName("Tiny")
+        self.boost_info.setWordWrap(True)
         rlay.addWidget(self.boost_info)
         grid.addWidget(right, 0, 1)
 
         self._last = None
+        try:
+            if mode_fluide_actif():
+                self._set_fluid_ui(True)
+        except Exception:
+            pass
+
+    def _set_fluid_ui(self, on):
+        self.fluid_btn.setChecked(on)
+        self.fluid_btn.setText("\U0001F680 Mode fluide : " + ("ON" if on else "OFF"))
+
+    def _fluid(self):
+        on = self.fluid_btn.isChecked()
+        try:
+            msg = activer_mode_fluide() if on else desactiver_mode_fluide()
+        except Exception as exc:
+            msg = "Mode fluide indisponible ({})".format(exc)
+            on = not on
+        self._set_fluid_ui(mode_fluide_actif() if IS_WIN_TOOLS else on)
+        self.boost_info.setText(msg)
+        if self._last:
+            self.update_stats(self._last)
 
     def _boost(self):
         freed = None
@@ -1016,6 +1050,9 @@ class BudgetTab(QWidget):
         foot.addWidget(s2)
         foot.addWidget(self.spent_lbl)
         rlay.addLayout(foot)
+        self.save_lbl = QLabel("")
+        self.save_lbl.setObjectName("Tiny")
+        rlay.addWidget(self.save_lbl)
         grid.addWidget(right, 0, 1)
 
         self._curr_buttons[self._currency].setChecked(True)
@@ -1103,7 +1140,7 @@ class BudgetTab(QWidget):
         self.spent_lbl.setText(format_money_ar(spent, cur))
 
         last = pts[-1] if pts else 0.0
-        prev = pts[-2] if len(pts) > 1 else 0.0
+        prev = pts[-2] if len(pts) > 1 else last
         if last >= prev:
             self.trend_badge.setText("\u2197 En hausse")
             self.trend_badge.setObjectName("BadgeGreen")
@@ -1129,6 +1166,10 @@ class BudgetTab(QWidget):
                 self._selected + 1, format_money_ar(pts[self._selected], cur)))
 
         self.chart.set_data(pts, self._selected, self._compare)
+        try:
+            self.save_lbl.setText(self._budget.info_sauvegarde())
+        except Exception:
+            pass
 
     def budget_summary(self):
         return "Solde actuel : {} (D\u00e9pens\u00e9 : {})".format(

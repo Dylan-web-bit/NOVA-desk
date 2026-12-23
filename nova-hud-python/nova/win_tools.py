@@ -56,10 +56,13 @@ def boost_ram():
     PROCESS_QUERY_INFORMATION = 0x0400
     count = 0
     me = os.getpid()
-    for proc in psutil.process_iter(["pid"]):
+    for proc in psutil.process_iter(["pid", "name"]):
         try:
             if proc.info["pid"] == me:
                 continue
+            nom = (proc.info.get("name") or "").lower()
+            if nom.startswith("ollama"):
+                continue  # ne jamais vider le modele charge : plus lent
             handle = kernel32.OpenProcess(
                 PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, False,
                 proc.info["pid"])
@@ -70,6 +73,102 @@ def boost_ram():
         except (psutil.Error, OSError, AttributeError):
             continue
     return count
+
+
+# ------------------------------------------------------------
+# MODE FLUIDE : Performances elevees + priorite Ollama + RAM
+# ------------------------------------------------------------
+def _fichier_plan():
+    import os
+    base = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
+    return os.path.join(base, "NovaHud", "plan_alimentation.txt")
+
+
+def _powercfg(*args):
+    import subprocess
+    r = subprocess.run(["powercfg"] + list(args), capture_output=True,
+                       text=True, creationflags=0x08000000, timeout=15)
+    return r.stdout or ""
+
+
+def _plan_actif():
+    import re
+    m = re.search(r"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})",
+                  _powercfg("/getactivescheme"))
+    return m.group(1).lower() if m else None
+
+
+def _priorite_ollama(haute):
+    try:
+        import psutil
+    except ImportError:
+        return 0
+    n = 0
+    prio = psutil.ABOVE_NORMAL_PRIORITY_CLASS if haute else psutil.NORMAL_PRIORITY_CLASS
+    for proc in psutil.process_iter(["name"]):
+        try:
+            if (proc.info.get("name") or "").lower().startswith("ollama"):
+                proc.nice(prio)
+                n += 1
+        except (psutil.Error, OSError):
+            continue
+    return n
+
+
+def mode_fluide_actif():
+    import os
+    return IS_WIN and os.path.exists(_fichier_plan())
+
+
+def activer_mode_fluide():
+    if not IS_WIN:
+        return "Mode fluide : Windows uniquement"
+    import os
+    parts = []
+    # SCHEME_MIN = plan "Performances elevees"
+    actuel = _plan_actif()
+    if actuel and actuel != "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c":
+        os.makedirs(os.path.dirname(_fichier_plan()), exist_ok=True)
+        with open(_fichier_plan(), "w", encoding="utf-8") as fh:
+            fh.write(actuel)
+        _powercfg("/setactive", "SCHEME_MIN")
+        if _plan_actif() == "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c":
+            parts.append("Performances \u00e9lev\u00e9es")
+        else:
+            try:
+                os.remove(_fichier_plan())
+            except OSError:
+                pass
+    elif actuel:
+        parts.append("plan d\u00e9j\u00e0 en Performances \u00e9lev\u00e9es")
+    n = _priorite_ollama(True)
+    if n:
+        parts.append("Ollama prioritaire")
+    try:
+        boost_ram()
+        parts.append("RAM lib\u00e9r\u00e9e")
+    except Exception:
+        pass
+    return "Mode fluide activ\u00e9 : " + (", ".join(parts) or "rien \u00e0 changer") + " \u2713"
+
+
+def desactiver_mode_fluide():
+    if not IS_WIN:
+        return ""
+    import os
+    try:
+        with open(_fichier_plan(), "r", encoding="utf-8") as fh:
+            ancien = fh.read().strip()
+    except OSError:
+        ancien = ""
+    if ancien:
+        _powercfg("/setactive", ancien)
+    try:
+        os.remove(_fichier_plan())
+    except OSError:
+        pass
+    _priorite_ollama(False)
+    return "Mode fluide d\u00e9sactiv\u00e9 : plan d'alimentation restaur\u00e9"
 
 
 # ------------------------------------------------------------

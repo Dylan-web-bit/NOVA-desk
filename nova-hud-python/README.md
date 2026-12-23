@@ -227,6 +227,7 @@ NOVA la lit au prochain message, sans rien reinstaller) :
 | `"num_thread"` | 1 a 16 | Nombre de threads. Defaut : les coeurs PHYSIQUES (2 sur un i5-5300U) ; les threads hyper-threading ralentissent souvent la generation. |
 | `"num_ctx"` | 512 a 32768 | Taille du contexte. Defaut : 1536. Ne monte que si `diagnostic.log` signale un prompt trop long. Ne le fais jamais varier entre deux messages (Ollama recharge le modele). |
 | `"keep_alive"` | `-1`, secondes, ou `"30m"` | Combien de temps le modele reste en RAM. `1800` ou `"30m"` = RAM liberee apres 30 min sans message (le prochain message rechargera le modele, quelques secondes de plus). Defaut : `-1` (toujours en RAM). |
+| `"delai_max"` | 5 a 600, ou 0 | Delai maximum (secondes) d'une reponse de Chloe (20 par defaut) : passe ce delai, la reponse est coupee proprement a la fin de la phrase en cours. `0` = aucune limite. |
 | `"num_predict"` | 16 a 2048 | Longueur MAXIMUM d'une reponse (70 par defaut : reponses de 1 a 2 phrases courtes). |
 
 Exemple pour un PC modeste (CPU plus doux, RAM plus legerre) :
@@ -402,3 +403,17 @@ faire parler Chloé (voir **LISEZ-MOI.txt** dans le dossier).
 - La dictée vocale utilise l'API Google (gratuite) → nécessite Internet ;
   les autres onglets marchent hors ligne (la météo a besoin du réseau).
 - Le volume utilise les touches multimédia Windows (pas par application).
+
+
+## Budget : sauvegarde permanente
+
+Le budget est ecrit de facon atomique dans `%LOCALAPPDATA%\NovaHud\budget_data.json`
+(copie `.bak`, instantanes horaires dans `budget_backups\`, miroir dans
+`Documents\NOVA-Budget\`). Au changement de jour rien n'est efface : la journee
+est archivee dans `budget_history.json` et le solde est reporte.
+
+## Mode fluide (onglet Systeme)
+
+Bouton ON/OFF : plan d'alimentation Performances elevees, priorite haute pour
+Ollama, RAM liberee (sans toucher a Ollama). Le plan precedent est restaure en
+cliquant OFF. Consomme plus de batterie.

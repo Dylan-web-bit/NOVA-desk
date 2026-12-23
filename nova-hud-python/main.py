@@ -127,6 +127,10 @@ def main():
         app.setWindowIcon(QIcon(icon_path))
     app.setQuitOnLastWindowClosed(False)
     win = HudWindow()
+    try:
+        app.aboutToQuit.connect(win.budget.flush)
+    except Exception:
+        pass
     win.show()
     sys.exit(app.exec())
 
