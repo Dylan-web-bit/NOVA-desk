@@ -168,19 +168,25 @@ class RappelToast(QWidget):
         self.adjustSize()
         self.setFixedHeight(self.sizeHint().height())
 
-        x, y0 = self._position()
+        self._larg = largeur + 2 * MARGE_OMBRE
+        self._haut = self.height()
+        self._placer()
         self.setWindowOpacity(0.0)
-        self.move(x, y0 - 10)
         self.show()
         self.raise_()
-        self._a_op.stop()
-        self._a_pos.stop()
+        # Windows peut ignorer la position posee avant show() : on la
+        # reapplique juste apres l'affichage (centre en haut, sans glissade)
+        self._placer()
+        QTimer.singleShot(0, self._placer)
+        QTimer.singleShot(60, self._placer)
+        self._anim.stop()
         self._a_op.setDuration(180)
         self._a_op.setStartValue(0.0)
         self._a_op.setEndValue(1.0)
-        self._a_pos.setDuration(220)
-        self._a_pos.setStartValue(QPoint(x, y0 - 10))
-        self._a_pos.setEndValue(QPoint(x, y0))
+        px, py = self._position()
+        self._a_pos.setDuration(1)
+        self._a_pos.setStartValue(QPoint(px, py))
+        self._a_pos.setEndValue(QPoint(px, py))
         self._anim.start()
         duree = max(7000, min(25000, 6000 + 45 * len(texte)))
         self._timer.start(duree)
@@ -188,8 +194,15 @@ class RappelToast(QWidget):
     def _position(self):
         ecran = self._ecran or QApplication.primaryScreen()
         zone = ecran.availableGeometry()
-        x = zone.x() + (zone.width() - self.width()) // 2
+        larg = getattr(self, "_larg", None) or self.width()
+        x = zone.x() + (zone.width() - larg) // 2
         return x, zone.y() + self._y - MARGE_OMBRE
+
+    def _placer(self):
+        if self._courant is None:
+            return
+        x, y = self._position()
+        self.setGeometry(x, y, self._larg, self._haut)
 
     # ---------------- fermeture ----------------
     def fermer(self):
@@ -201,9 +214,10 @@ class RappelToast(QWidget):
         self._a_op.setDuration(150)
         self._a_op.setStartValue(self.windowOpacity())
         self._a_op.setEndValue(0.0)
+        px, py = self._position()
         self._a_pos.setDuration(150)
-        self._a_pos.setStartValue(self.pos())
-        self._a_pos.setEndValue(self.pos())
+        self._a_pos.setStartValue(QPoint(px, py))
+        self._a_pos.setEndValue(QPoint(px, py))
         self._anim.start()
 
     def _fin_animation(self):
