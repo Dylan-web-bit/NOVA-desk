@@ -407,6 +407,10 @@ class HudWindow(QWidget):
         super().leaveEvent(event)
 
     def _auto_collapse(self):
+        # menu deroulant (liste des modes) ouvert : ne pas replier, on reessaie
+        if self.expanded and QApplication.activePopupWidget() is not None:
+            self._collapse_timer.start(LEAVE_DELAY)
+            return
         if self.expanded and not self._pinned and not self.underMouse():
             self.collapse()
 

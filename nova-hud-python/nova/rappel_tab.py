@@ -135,6 +135,7 @@ class RappelTab(QWidget):
         self.btn_new.clicked.connect(self._nouveau)
         self.btn_del.clicked.connect(self._supprimer)
         self.mode.currentIndexChanged.connect(self._maj_heure)
+        self.heure.textEdited.connect(self._heure_saisie)
         self.liste.currentItemChanged.connect(self._selection)
         self.liste.itemChanged.connect(self._coche)
         # Rafraichissement differe : on ne vide jamais la liste pendant
@@ -187,9 +188,17 @@ class RappelTab(QWidget):
     # ---------------- actions ----------------
     def _maj_heure(self):
         avec = self.mode.currentData() in MODES_AVEC_HEURE
-        self.heure.setEnabled(avec)
+        self.heure.setEnabled(True)  # toujours cliquable
         if not avec:
             self.heure.clear()
+
+    def _heure_saisie(self, texte):
+        # taper une heure en mode Note/Demarrage -> passe tout seul en "Une fois"
+        if texte.strip() and self.mode.currentData() not in MODES_AVEC_HEURE:
+            i = self.mode.findData("une_fois")
+            self.mode.blockSignals(True)
+            self.mode.setCurrentIndex(i)
+            self.mode.blockSignals(False)
 
     def _charge_courante(self):
         return {"id": self._courant or "",
