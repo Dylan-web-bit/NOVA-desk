@@ -27,3 +27,5 @@ NOVA - mode d'emploi rapide
 Tes reglages sont dans %LOCALAPPDATA%\NovaHud
 (ils restent sur ton PC, jamais dans ce dossier).
 En cas de souci : NOVA.exe --diagnostic (rapport a copier).
+
+RAPPEL : 6e bouton du dock (horloge). Mots, phrases ou tableaux affiches dans une petite bulle en haut au milieu, a l heure voulue ou au demarrage. Sauvegarde : %LOCALAPPDATA%\NovaHud\rappels.json

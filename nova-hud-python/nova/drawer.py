@@ -21,6 +21,9 @@
 #   retiree a la demande de l'utilisateur), commandes PC
 #   locales (budget, media, systeme, meteo) routees avant
 #   Chloé, repli hors ligne
+# - Rappel : mots, phrases ou tableaux gardes en memoire, affiches
+#   dans une petite bulle en haut au centre (heure, chaque jour,
+#   a chaque demarrage ou a la demande)
 # - Dock : pilule #121216, boutons ronds 30px, active blanc
 # ============================================================
 import os
@@ -40,6 +43,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame,
 from nova.chloe import (dossier_modeles, ChloeBrain, ChloeWorker, WarmupWorker,
                         importer_depuis_bot)
 from nova.eyes_widget import NovaLogo
+from nova.rappel_tab import RappelTab
 from nova.win_tools import (boost_ram, activer_mode_fluide,
                             desactiver_mode_fluide, mode_fluide_actif,
                             IS_WIN as IS_WIN_TOOLS)
@@ -66,6 +70,7 @@ TABS = [
     ("budget", "Budget",   "Courbe & Convertisseur"),
     ("shelf",  "\u00c9tag\u00e8re", "D\u00e9p\u00f4t rapide de fichiers"),
     ("voice",  "NOVA",     "Chlo\u00e9 & Penny"),
+    ("rappel", "Rappel",   "Notes & bulle d'alerte"),
 ]
 
 # Taux de conversion, base Ariary (maquette : 4650 Ar = 1 $)
@@ -281,6 +286,12 @@ def _dock_icon_path(key):
         path.lineTo(11, 9)
         path.lineTo(19, 9)
         path.arcTo(QRectF(19, 7, 2, 2), -90, 90)
+    elif key == "rappel":
+        # horloge : cercle + aiguilles
+        path.addEllipse(QRectF(3, 3, 18, 18))
+        path.moveTo(12, 7.5)
+        path.lineTo(12, 12)
+        path.lineTo(15.5, 14)
     else:
         path.addRoundedRect(QRectF(9, 2, 6, 11), 3, 3)
         path.moveTo(5, 11)
@@ -1947,8 +1958,10 @@ class Drawer(QWidget):
     # La croix en haut a droite ferme NOVA entierement (quitte
     # l'application), contrairement a Ctrl+Espace qui replie en pilule.
     quit_demande = Signal()
+    # Apercu d'un rappel depuis l'onglet Rappel -> bulle en haut.
+    rappel_affiche = Signal(dict)
 
-    def __init__(self, budget, media, parent=None):
+    def __init__(self, budget, media, parent=None, rappels=None):
         super().__init__(parent)
         self.setFixedSize(560, 288)
 
@@ -1999,8 +2012,13 @@ class Drawer(QWidget):
         self.voice_tab = VoiceTab(self.budget_tab, media, self.home_tab)
         self.shelf_tab.chloe_config_changed.connect(
             self.voice_tab.reload_chloe)
+        if rappels is None:
+            from nova.rappel_manager import RappelManager
+            rappels = RappelManager()
+        self.rappel_tab = RappelTab(rappels)
+        self.rappel_tab.afficher.connect(self.rappel_affiche)
         for tab in (self.home_tab, self.perf_tab, self.budget_tab,
-                    self.shelf_tab, self.voice_tab):
+                    self.shelf_tab, self.voice_tab, self.rappel_tab):
             self.stack.addWidget(tab)
         root.addWidget(self.stack, 1)
 

@@ -417,3 +417,16 @@ est archivee dans `budget_history.json` et le solde est reporte.
 Bouton ON/OFF : plan d'alimentation Performances elevees, priorite haute pour
 Ollama, RAM liberee (sans toucher a Ollama). Le plan precedent est restaure en
 cliquant OFF. Consomme plus de batterie.
+
+## Rappel (onglet « Rappel », 6e bouton du dock)
+
+Ecris un mot, une phrase ou colle un tableau (colonnes separees par tabulation, `|` ou `;`).
+NOVA l'affiche dans une petite bulle en haut au milieu de l'ecran, avec « +10 min » et « OK ».
+
+Modes : **Note** (je l'affiche moi-meme), **Une fois a HH:MM**, **Chaque jour a HH:MM**,
+**A chaque demarrage de NOVA**.
+
+- Sauvegarde permanente : `%LOCALAPPDATA%\NovaHud\rappels.json` (copie `.bak`, ecriture atomique, sauvegarde a la fermeture).
+- Un rappel manque (PC eteint a l'heure prevue) s'affiche au demarrage avec « RAPPEL MANQUE ».
+- Verification toutes les 20 s, meme quand NOVA est replie.
+- Bulle : texte limite a 6 lignes, tableau a 7 lignes ; se ferme seule (survol = pause).

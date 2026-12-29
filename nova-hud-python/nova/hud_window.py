@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog,
 
 from nova.budget_manager import BudgetManager
 from nova.drawer import Drawer
+from nova.rappel_manager import RappelManager
+from nova.toast import RappelToast
 from nova.theme import BG, QSS
 from nova.win_tools import GlobalHotkey, MediaWorker, StatsWorker, WeatherWorker
 
@@ -154,7 +156,16 @@ class HudWindow(QWidget):
         self.pill.customContextMenuRequested.connect(self._pill_menu)
         self.pill.installEventFilter(self)
 
-        self.drawer = Drawer(self.budget, self._media, self)
+        # Rappels : sauvegardes sur disque, bulle en haut au centre.
+        self.rappels = RappelManager()
+        self.toast = RappelToast()
+        self.toast.reporter.connect(
+            lambda rid: self.rappels.reporter(rid))
+        self.rappels.declenche.connect(self._montrer_rappel)
+
+        self.drawer = Drawer(self.budget, self._media, self,
+                             rappels=self.rappels)
+        self.drawer.rappel_affiche.connect(self._montrer_rappel)
         self._media.updated.connect(self._on_media_state)
         self.drawer.setGeometry(0, 0, *PANEL_SIZE)
         self.drawer.hide()
@@ -183,6 +194,19 @@ class HudWindow(QWidget):
         self._weather = None
         self._retired = []
         self.hotkey = GlobalHotkey(self, self.toggle)
+
+        # Verification des rappels toutes les 20 s (un simple test de
+        # date : negligeable, meme encoche reduite) + rappels manques
+        # ou "a chaque demarrage" 2,5 s apres le lancement.
+        self._rappel_timer = QTimer(self)
+        self._rappel_timer.timeout.connect(self.rappels.verifier)
+        self._rappel_timer.start(20000)
+        QTimer.singleShot(2500, self.rappels.au_demarrage)
+
+    def _montrer_rappel(self, charge):
+        """Bulle sous l'encoche ; sous le tiroir s'il est ouvert."""
+        y = EXPANDED[1] + 6 if self.expanded else 18
+        self.toast.afficher(charge, y, self.screen())
 
     # ---------------- clic sur l'encoche ----------------
     def eventFilter(self, obj, event):

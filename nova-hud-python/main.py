@@ -129,6 +129,7 @@ def main():
     win = HudWindow()
     try:
         app.aboutToQuit.connect(win.budget.flush)
+        app.aboutToQuit.connect(win.rappels.flush)
     except Exception:
         pass
     win.show()
